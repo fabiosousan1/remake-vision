@@ -9,10 +9,11 @@ def main():
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 p=Path(tmp)/name
-                with urllib.request.urlopen(BASE+name,timeout=60) as r:
-                    data=r.read()
+                data=(Path(__file__).resolve().parent/name).read_bytes()
                 compile(data,name,"exec")
                 p.write_bytes(data)
+                for dependency in ('biblioteca_n1.py','paletas_n1.py','efeitos_n1.py'):
+                    (Path(tmp)/dependency).write_bytes((Path(__file__).resolve().parent/dependency).read_bytes())
                 # The unified installer fetches its own dependencies into this temporary directory.
                 subprocess.run([sys.executable,str(p)],check=True)
             report[name]="ok"

@@ -18,7 +18,7 @@ def main():
     for script in ("biblioteca_n1.py","paletas_n1.py","efeitos_n1.py"):
         try:
             p=Path(__file__).resolve().parent/script
-            urllib.request.urlretrieve(BASE+script,p)
+            if not p.is_file(): raise FileNotFoundError('Modulo local ausente: '+script)
             subprocess.run([sys.executable,str(p)],check=True)
         except Exception as e: print("PENDENTE",script,e)
     for name in ("fade","wipeleft","wiperight","wipeup","wipedown","slideleft","slideright","slideup","slidedown","circleopen","circleclose","dissolve","pixelize","smoothleft","smoothright"):

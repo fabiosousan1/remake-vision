@@ -18,6 +18,10 @@ Este repositório é a ponte documental de colaboração entre Claude e ChatGPT.
 6. Para produção, exija testes, revisão humana, backup, LGPD e autorização explícita para ações sensíveis.
 
 ## Prioridades atuais
+
+Atualização de 2026-12-06: neste checkout, a prioridade é o **Remake Vision N1**, conforme a orientação atual do responsável. A pasta ativa é `Downloads/remake-vision-oficial`; a outra cópia em Downloads é uma instalação anterior preservada. Consulte `README.md` e `AUDITORIA_N1.md`. Preserve os recursos do editor, faça backup antes de alterações e obtenha aprovação explícita antes de publicar no GitHub.
+
+As prioridades abaixo pertencem ao histórico de colaboração em outro projeto e não substituem o escopo atual do editor:
 - Evoluir a ferramenta de atendimento e vendas por WhatsApp, antes de construir um CRM próprio.
 - Objetivos: atendimento, qualificação, agendamento, follow-up autorizado, transferência para humano e registro de oportunidades.
 - Preferir integração oficial do WhatsApp e separar custos de API, IA e infraestrutura.

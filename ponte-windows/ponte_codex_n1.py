@@ -2,7 +2,7 @@
 import argparse, json, os, re, shutil, subprocess, time, urllib.request
 from pathlib import Path
 
-URL="https://raw.githubusercontent.com/fabiosousan1/ESTILO-CLOUD-N1/main/codex-n1/fila.json"
+URL="https://raw.githubusercontent.com/fabiosousan1/remake-vision/main/codex-n1/fila.json"
 TASKS={
  "diagnostico":"Inspecione apenas o projeto N1 STUDIO e as ferramentas locais disponiveis. Nao altere arquivos. Resuma dependencias e bloqueios.",
  "integrar_hyperframes":"Integre HyperFrames ao editor N1 STUDIO com processamento local. Preserve os originais, crie testes e execute os testes possiveis. Sem APIs pagas, sem instalar software, sem publicar ou fazer push.",

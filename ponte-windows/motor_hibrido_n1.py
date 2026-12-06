@@ -10,7 +10,7 @@ CLOUD = {"gerar_video", "gerar_imagem", "gerar_3d"}
 
 def route(task):
     if task in LOCAL:
-        return {"task":task,"engine":"local","available":bool(shutil.which("ffmpeg")),"cloud_cost":0}
+        return {"task":task,"engine":"local","available":bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),"cloud_cost":0}
     if task in CLOUD:
         return {"task":task,"engine":"cloud","available":False,"reason":"Provedor ainda nao configurado"}
     raise ValueError("Tarefa desconhecida")
@@ -20,6 +20,9 @@ def main():
     p.add_argument("task",choices=sorted(LOCAL|CLOUD))
     p.add_argument("--video")
     p.add_argument("--saida")
+    p.add_argument("--instructions",default="")
+    p.add_argument("--engine",choices=['basic','custom','remotion'],default='custom')
+    p.add_argument("--sem-legendas",action='store_true')
     a=p.parse_args()
     status=route(a.task)
     print(json.dumps(status,ensure_ascii=False),flush=True)
@@ -28,12 +31,33 @@ def main():
     root=Path(__file__).resolve().parent
     if a.task=="referencias":
         subprocess.run([sys.executable,str(root/"analisador_referencias_n1.py")],check=True)
-    elif a.task=="edicao":
+    elif a.task in {'edicao','cortes','legendas'}:
         if not a.video or not a.saida: p.error("Informe --video e --saida")
-        subprocess.run([sys.executable,str(root/"editor_n1_v14.py"),a.video,a.saida],check=True)
-    else:
-        print("Rota reservada; execucao independente ainda nao integrada")
-        return 2
+        from midia_n1 import validate_output
+        source, target = validate_output(a.video, a.saida)
+        if a.task == 'legendas':
+            from editor_n1 import transcribe, duration, captions
+            import tempfile
+            with tempfile.TemporaryDirectory(prefix='n1_legendas_') as temporary:
+                subs = Path(temporary)/'legendas.srt'
+                captions(transcribe(source,'tiny'),[(0,duration(source))],subs)
+                if subs.stat().st_size:
+                    subprocess.run(['ffmpeg','-nostdin','-n','-v','error','-i',str(source),'-vf','subtitles=legendas.srt',
+                                    '-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',str(target)],cwd=temporary,check=True)
+                else:
+                    shutil.copy2(source,target)
+        elif a.task == 'cortes' or a.engine == 'basic':
+            from editor_n1 import edit
+            edit(source,target,subtitle=a.task!='cortes' and not a.sem_legendas)
+        elif a.engine == 'remotion':
+            from editor_remotion_n1 import edit
+            edit(source,target,subtitle=not a.sem_legendas)
+        else:
+            subprocess.run([sys.executable,str(root/"editor_n1_v14.py"),str(source),str(target),"--instructions",a.instructions],check=True)
+        from midia_n1 import probe
+        probe(target)
+        effective_engine=a.engine if a.task=='edicao' else 'basic' if a.task=='cortes' else 'ffmpeg'
+        print(json.dumps({'ok':True,'output':str(target),'engine':effective_engine},ensure_ascii=False))
     return 0
 
 if __name__=="__main__":

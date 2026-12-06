@@ -41,16 +41,9 @@ def segments(video, length):
     return [(max(0, a), min(length, b)) for a, b in spans if b - a >= 0.25] or [(0, length)]
 
 def transcribe(video, model_name):
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError as e:
-        raise RuntimeError("Instale as legendas: py -3 -m pip install faster-whisper") from e
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
-    words = []
-    for segment in model.transcribe(str(video), language="pt", beam_size=5, word_timestamps=True, vad_filter=True)[0]:
-        for w in segment.words or []:
-            words.append((float(w.start), float(w.end), w.word.strip()))
-    return words
+    from midia_n1 import transcribe as shared_transcribe
+    return shared_transcribe(video, model_name)
+
 
 def srt_time(seconds):
     ms = int(max(0, seconds) * 1000)
@@ -115,7 +108,7 @@ def edit(source, target, subtitle=False, model="small"):
     source, target = Path(source).resolve(), Path(target).resolve()
     if not source.is_file():
         raise FileNotFoundError(source)
-    if source == target:
+    if source == target or target.exists():
         raise ValueError("A saída deve ser diferente do vídeo original.")
     target.parent.mkdir(parents=True, exist_ok=True)
     length = duration(source)

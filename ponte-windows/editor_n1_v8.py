@@ -204,14 +204,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp,"captions.ass").write_text(header+"\n".join(events),encoding="utf-8")
         zooms = []
-    for scene in data["cenas"]:
-        if scene.get("efeito_sugerido") == "zoom_sugerido":
-            a = max(0,float(scene["inicio"]))
-            b = min(float(scene["fim"]),a+2.5)
-            if b-a > .3:
-                zooms.append(f"if(between(it,{a:.3f},{b:.3f}),0.05*sin(PI*(it-{a:.3f})/{b-a:.3f}),0)")
-    z = "1+" + "+".join(zooms) if zooms else "1"
-    vf = f"scale=2160:3840,zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30,setsar=1,ass=captions.ass"
+        for scene in data["cenas"]:
+            if scene.get("efeito_sugerido") == "zoom_sugerido":
+                a = max(0,float(scene["inicio"]))
+                b = min(float(scene["fim"]),a+2.5)
+                if b-a > .3:
+                    zooms.append(f"if(between(it,{a:.3f},{b:.3f}),0.05*sin(PI*(it-{a:.3f})/{b-a:.3f}),0)")
+        z = "1+" + "+".join(zooms) if zooms else "1"
+        vf = f"scale=2160:3840,zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30,setsar=1,ass=captions.ass"
         subprocess.run(["ffmpeg","-nostdin","-n","-i",str(video),"-vf",vf,"-c:v","libx264","-preset","fast","-crf","20","-af","aresample=async=1:first_pts=0,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000","-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)],cwd=tmp,check=True)
     print("RENDER N1 V4 OK:",output)
 

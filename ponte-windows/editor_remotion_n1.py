@@ -2,11 +2,10 @@
 from pathlib import Path
 import json, subprocess, tempfile, shutil, argparse
 from editor_n1 import duration, transcribe
+from midia_n1 import validate_output
 
 def edit(source, target, subtitle=True):
-    source, target = Path(source).resolve(), Path(target).resolve()
-    if source == target or target.exists():
-        raise ValueError("Escolha uma nova saída.")
+    source, target = validate_output(source, target)
     root = Path(__file__).resolve().parent / "remotion"
     if not shutil.which("node") or not (root / "node_modules").is_dir():
         raise RuntimeError("Instale Node.js e execute npm install na pasta remotion.")

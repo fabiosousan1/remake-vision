@@ -2,12 +2,15 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-import json, subprocess, threading, webbrowser, shutil, re, os
+import json, subprocess, threading, webbrowser, shutil, re, os, sys, time
+import importlib.util
+from instrucoes_n1 import validate, PRESETS
 
 HOST="127.0.0.1"
-PORT=8765
+PORT=int(os.environ.get('N1_PORT','8765'))
 ORIGIN="https://fabiosousan1.github.io"
-FOLDER=Path.home()/"Downloads"/"ESTILO_N1_Referencias"
+DATA_DIR=Path(os.environ['N1_DATA_DIR']).resolve() if os.environ.get('N1_DATA_DIR') else Path.home()/"Downloads"
+FOLDER=DATA_DIR/"ESTILO_N1_Referencias"
 FOLDER.mkdir(parents=True,exist_ok=True)
 lock=threading.Lock()
 state={"running":False,"done":0,"total":0,"errors":[],"current":"","finished":False}
@@ -25,7 +28,7 @@ def worker(urls):
     for url in urls:
         with lock: state["current"]=url
         try:
-            proc=subprocess.run(["py","-3","-m","gallery_dl","-d",str(FOLDER),"--download-archive",str(FOLDER/".pinterest-downloads.sqlite3"),"-o","skip=true",url],capture_output=True,text=True,timeout=240)
+            proc=subprocess.run([sys.executable,"-m","gallery_dl","-d",str(FOLDER),"--download-archive",str(FOLDER/".pinterest-downloads.sqlite3"),"-o","skip=true",url],capture_output=True,encoding='utf-8',errors='replace',timeout=240)
             if proc.returncode!=0:
                 with lock: state["errors"].append(url+": "+(proc.stderr or proc.stdout)[-220:])
         except Exception as e:
@@ -35,10 +38,11 @@ def worker(urls):
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def headers_cors(self):
-        self.send_header("Access-Control-Allow-Origin",ORIGIN)
+        origin=self.headers.get('Origin')
+        self.send_header("Access-Control-Allow-Origin",origin if origin in (ORIGIN,self.local_origin()) else ORIGIN)
         self.send_header("Vary","Origin")
         self.send_header("Access-Control-Allow-Methods","GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers","Content-Type, X-Video-Name")
+        self.send_header("Access-Control-Allow-Headers","Content-Type, X-Video-Name, X-Edit-Instructions")
         self.send_header("Access-Control-Allow-Private-Network","true")
         self.send_header("Cache-Control","no-store")
     def reply(self,code,obj):
@@ -48,7 +52,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(data)))
         self.end_headers();self.wfile.write(data)
     def allowed(self):
-        return self.headers.get("Origin")==ORIGIN
+        origin=self.headers.get('Origin')
+        if origin in (ORIGIN,self.local_origin()): return True
+        return not origin and self.headers.get('Host')==self.local_origin().split('://')[1] and self.headers.get('Sec-Fetch-Site')=='same-origin'
+    def local_origin(self):
+        return 'http://127.0.0.1:'+str(self.server.server_address[1])
     def do_OPTIONS(self):
         if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
         self.send_response(204);self.headers_cors();self.end_headers()
@@ -79,32 +87,92 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:return self.reply(400,{"error":str(e)})
 
 # Editor local: upload somente a partir da origem autorizada e do próprio computador.
-EDIT_FOLDER=Path.home()/"Downloads"/"ESTILO_N1_Editados"
+EDIT_FOLDER=DATA_DIR/"ESTILO_N1_Editados"
 EDIT_FOLDER.mkdir(parents=True,exist_ok=True)
 edit_state={"running":False,"finished":False,"error":"","output":"","clips":0}
 edit_lock=threading.Lock()
-def edit_worker(source, engine="basic"):
+EDIT_STATE_FILE=EDIT_FOLDER/'edit-state.json'
+
+def save_edit_state():
+    temporary=EDIT_STATE_FILE.with_suffix('.tmp')
+    temporary.write_text(json.dumps(edit_state,ensure_ascii=False),encoding='utf-8')
+    os.replace(temporary,EDIT_STATE_FILE)
+
+def restore_edit_state():
     try:
-        if engine == "remotion":
-            from editor_remotion_n1 import edit
-        else:
-            from editor_n1 import edit
-        target=EDIT_FOLDER/("editado_"+str(int(__import__("time").time()))+".mp4")
-        result=edit(source,target,subtitle=True)
-        with edit_lock: edit_state.update(running=False,finished=True,error="",output=str(target),clips=result["clips"])
+        saved=json.loads(EDIT_STATE_FILE.read_text(encoding='utf-8'))
+        if not isinstance(saved,dict): return
+        output=Path(saved.get('output') or EDIT_FOLDER)
+        if saved.get('running'):
+            edit_state.update(running=False,finished=True,error='A ponte foi encerrada durante a edição. Selecione o vídeo para tentar novamente.',output='')
+        elif output.is_file() and output.resolve().parent==EDIT_FOLDER.resolve() and output.suffix.lower()=='.mp4':
+            edit_state.update(running=False,finished=True,error='',output=str(output),clips=saved.get('clips',0),job_id=saved.get('job_id',''))
+    except (OSError,ValueError,TypeError):
+        pass
+
+restore_edit_state()
+
+def edit_capabilities():
+    root = Path(__file__).resolve().parent
+    missing = [name for name in ('ffmpeg', 'ffprobe') if not shutil.which(name)]
+    if importlib.util.find_spec('faster_whisper') is None:
+        missing.append('faster-whisper')
+    custom_missing = missing + [package for module, package in (('cv2', 'opencv-python'), ('fontTools', 'fonttools')) if importlib.util.find_spec(module) is None]
+    custom_missing += [name for name in ('motor_hibrido_n1.py', 'editor_n1_v14.py') if not (root / name).is_file()]
+    remotion_version=''
+    try:
+        remotion_version=json.loads((root/'remotion/node_modules/@remotion/renderer/package.json').read_text(encoding='utf-8'))['version']
+        expected=json.loads((root/'remotion/package.json').read_text(encoding='utf-8'))['dependencies']['@remotion/renderer']
+        remotion_ready=bool(shutil.which('node') and remotion_version==expected and tuple(map(int,remotion_version.split('.'))) >= (4,0,410))
+    except (OSError,ValueError,KeyError,TypeError):
+        remotion_ready=False
+    return {'api_version':2,'basic': not missing, 'remotion': not missing and remotion_ready,
+            'custom': not custom_missing, 'presets': list(PRESETS),'remotion_version':remotion_version,
+            'missing': {'basic': missing, 'custom': custom_missing,
+                        'remotion': missing + ([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])}}
+def edit_worker(source, engine="basic", instructions=""):
+    target=EDIT_FOLDER/("editado_"+str(time.time_ns())+".mp4")
+    log=target.with_suffix('.log')
+    try:
+        root=Path(__file__).resolve().parent
+        with log.open('w',encoding='utf-8') as output_log:
+            command=[sys.executable,str(root/'motor_hibrido_n1.py'),'edicao','--engine',engine,'--video',str(source),'--saida',str(target),'--instructions',instructions]
+            subprocess.run(command,stdout=output_log,stderr=subprocess.STDOUT,check=True,timeout=7200,
+                           env={**os.environ,'PYTHONUTF8':'1','PYTHONIOENCODING':'utf-8'})
+        subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(target),'-f','null','-'],check=True,timeout=7200)
+        if not target.is_file() or not target.stat().st_size: raise RuntimeError('MP4 ausente')
+        with edit_lock:
+            edit_state.update(running=False,finished=True,error='',output=str(target),clips=0,log=str(log))
+            save_edit_state()
     except Exception as exc:
-        with edit_lock: edit_state.update(running=False,finished=True,error=str(exc),output="")
+        detail=str(exc)
+        if isinstance(exc,subprocess.CalledProcessError) and log.is_file():
+            lines=log.read_text(encoding='utf-8',errors='replace').splitlines()
+            detail=next((line for line in reversed(lines) if line.strip()),detail)[-600:]
+        with edit_lock:
+            edit_state.update(running=False,finished=True,error=detail,output='',log=str(log))
+            save_edit_state()
     finally:
         try: source.unlink(missing_ok=True)
         except OSError: pass
 
 class EditorHandler(Handler):
     def do_GET(self):
+        static={'/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html'}
+        pathname=urlparse(self.path).path
+        if pathname in static:
+            path=Path(__file__).resolve().parent.parent/static[pathname]
+            if not path.is_file(): return self.reply(404,{'error':'Interface ausente'})
+            content=path.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type','application/javascript; charset=utf-8' if path.suffix=='.js' else 'text/html; charset=utf-8')
+            self.send_header('Content-Length',str(len(content)));self.send_header('Cache-Control','no-store')
+            self.end_headers();self.wfile.write(content);return
+        if pathname=='/favicon.ico':
+            self.send_response(204);self.end_headers();return
         if self.path=="/edit-capabilities":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
-            root=Path(__file__).resolve().parent/"remotion"
-            ready=bool(shutil.which("node") and (root/"node_modules"/"@remotion"/"renderer"/"package.json").is_file())
-            return self.reply(200,{"basic":True,"remotion":ready})
+            return self.reply(200,edit_capabilities())
         if self.path=="/edit-status":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
             with edit_lock: snapshot=dict(edit_state)
@@ -154,9 +222,19 @@ class EditorHandler(Handler):
                     return self.reply(200,{"ok":True,"file":str(target)})
                 finally:temp.unlink(missing_ok=True)
             except Exception as exc:return self.reply(400,{"error":str(exc)})
-        if self.path not in ("/edit","/edit?engine=remotion"):return super().do_POST()
-        engine="remotion" if self.path.endswith("=remotion") else "basic"
+        instructions=""
+        if self.path=="/edit?engine=custom":
+            if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
+            from urllib.parse import unquote
+            instructions=unquote(self.headers.get("X-Edit-Instructions",""))
+            try: validate(instructions)
+            except ValueError as exc: return self.reply(422,{"error":str(exc)})
+        if self.path not in ("/edit","/edit?engine=remotion","/edit?engine=custom"):return super().do_POST()
+        engine={"/edit?engine=remotion":"remotion","/edit?engine=custom":"custom"}.get(self.path,"basic")
         if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
+        capabilities = edit_capabilities()
+        if not capabilities[engine]:
+            return self.reply(503,{"error":"Modo indisponível. Instale: "+', '.join(capabilities['missing'][engine])})
         if self.headers.get("Content-Type","").split(";")[0]!="video/mp4":
             return self.reply(415,{"error":"Envie um vídeo MP4"})
         try: length=int(self.headers.get("Content-Length","0"))
@@ -164,16 +242,18 @@ class EditorHandler(Handler):
         if length<1 or length>250*1024*1024:return self.reply(413,{"error":"Máximo de 250 MB"})
         with edit_lock:
             if edit_state["running"]:return self.reply(409,{"error":"Já existe uma edição em andamento"})
-            edit_state.update(running=True,finished=False,error="",output="",clips=0)
-        source=EDIT_FOLDER/("entrada_"+str(threading.get_ident())+".mp4")
+            edit_state.update(running=True,finished=False,error="",output="",clips=0,engine=engine,job_id=str(time.time_ns()),log='')
+            save_edit_state()
+        source=EDIT_FOLDER/("entrada_"+str(time.time_ns())+".mp4")
         try:
+            self.connection.settimeout(60)
             remaining=length
             with source.open("wb") as out:
                 while remaining:
                     chunk=self.rfile.read(min(1024*1024,remaining))
                     if not chunk:raise ValueError("Upload incompleto")
                     out.write(chunk);remaining-=len(chunk)
-            threading.Thread(target=edit_worker,args=(source,engine),daemon=True).start()
+            threading.Thread(target=edit_worker,args=(source,engine,instructions),daemon=True).start()
             return self.reply(202,{"ok":True,"message":"Edição iniciada"})
         except Exception as exc:
             source.unlink(missing_ok=True)
@@ -181,8 +261,20 @@ class EditorHandler(Handler):
             return self.reply(400,{"error":str(exc)})
 
 if __name__=="__main__":
+    class LocalServer(ThreadingHTTPServer):
+        allow_reuse_address=False
+        def server_bind(self):
+            if os.name=='nt':
+                import socket
+                self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+            super().server_bind()
+    try:
+        server=LocalServer((HOST,PORT),EditorHandler)
+    except OSError as exc:
+        raise SystemExit('Não foi possível abrir a porta '+str(PORT)+'. Pode existir uma ponte antiga em execução. Feche a ponte antiga ou defina N1_PORT para outra porta. Detalhe: '+str(exc))
     print("ESTILO CLOUD N1 | Ponte local")
     print("Pasta:",FOLDER)
-    print("Abra https://fabiosousan1.github.io/remake-vision/")
+    print('Interface local: http://'+HOST+':'+str(PORT)+'/',flush=True)
+    print("Site publicado: https://fabiosousan1.github.io/remake-vision/")
     print("Mantenha esta janela aberta durante os downloads.")
-    ThreadingHTTPServer((HOST,PORT),EditorHandler).serve_forever()
+    server.serve_forever()

@@ -34,6 +34,7 @@ def analyze(path):
 
 def main():
     root=Path.home()/"Downloads"/"ESTILO_N1_Referencias"
+    root.mkdir(parents=True,exist_ok=True)
     results=[]
     for path in sorted((root/"pinterest").rglob("*.mp4")):
         try: results.append(analyze(path))

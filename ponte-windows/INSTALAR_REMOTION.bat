@@ -22,13 +22,16 @@ if not exist package.json (
  pause
  exit /b 1
 )
-call npm install --no-audit --no-fund
+node -e "const p=require('./package.json'); for(const name of ['remotion','@remotion/renderer','@remotion/bundler']){if(require(name+'/package.json').version!==p.dependencies[name])process.exit(1);require(name)}" >nul 2>nul
+if not errorlevel 1 goto validar
+call npm ci --no-audit --no-fund
 if errorlevel 1 (
  echo Falha na instalacao do Remotion.
  pause
  exit /b 1
 )
-node --input-type=module -e "import('@remotion/renderer').then(()=>console.log('Remotion carregado')).catch(e=>{console.error(e);process.exit(1)})"
+:validar
+node --input-type=module -e "import('@remotion/renderer').then(()=>console.log('Remotion carregado; dependencias existentes preservadas')).catch(e=>{console.error(e);process.exit(1)})"
 if errorlevel 1 (
  echo Falha ao carregar o renderizador.
  pause
