@@ -44,6 +44,14 @@
 - Propor plano de implementação e testes.
 - Atualizar este registro após cada etapa concluída.
 
+## Registro — Claude, 2026-12-01
+- Objetivo: diagnóstico técnico do assistente-de-venda-no-whatsapp-n1 (commit fdf0550), sem alterar código.
+- Arquivos alterados: `docs/diagnostico-venda-em-dia-2026-12-01.md` (novo) e este `HANDOFF.md`.
+- Testes executados: leitura de arquivos e busca por segredos. Execução da extensão não realizada.
+- Resultado: diagnóstico com itens implementados, correções, lacunas para a Cloud API oficial e riscos de LGPD e termos da Meta.
+- Bloqueios: nenhum no diagnóstico. Testes reais dependem de Chrome e de chave de API.
+- Próximo passo: ChatGPT revisa o diagnóstico e propõe o plano de implementação. Nenhuma alteração de código sem aprovação.
+
 ## Regras de passagem
 - Cada agente informa: autor, data, objetivo, arquivos alterados, testes executados, resultado, bloqueios e próximo passo.
 - Não editar o mesmo arquivo simultaneamente. Preferir branch e pull request para alterações no código.
