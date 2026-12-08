@@ -1,5 +1,6 @@
 """Testes HTTP locais: sem downloads, modelos ou renderização."""
 import http.client
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -134,6 +135,22 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.request('GET','/reference-library/../README.md')[0],404)
         self.assertEqual(self.request('GET','/reference-library',headers={'Origin':'https://example.com'})[0],403)
         (folder/'exemplo.mp4').unlink();(duplicate/'copia.mp4').unlink()
+
+    def test_reviewed_renditions_share_one_card_without_deleting_sources(self):
+        folder=Path(self.temp.name)/'renditions';folder.mkdir(exist_ok=True)
+        first=folder/'english.mp4';preferred=folder/'portugues.mp4'
+        first.write_bytes(self.fixture.read_bytes());preferred.write_bytes(self.fixture.read_bytes()+b'rendition')
+        first_hash=hashlib.sha256(first.read_bytes()).hexdigest();preferred_hash=hashlib.sha256(preferred.read_bytes()).hexdigest()
+        library=self.bridge.ReferenceLibrary([folder])
+        library.labels={first_hash:{'duplicateOf':preferred_hash},preferred_hash:{'title':'Português','goal':'Vendas'}}
+        rows=library.public()
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['id'],preferred_hash)
+        self.assertEqual(rows[0]['duplicate_key'],preferred_hash)
+        self.assertEqual(library.find(first_hash),first.resolve())
+        self.assertTrue(first.is_file() and preferred.is_file())
+        preferred.unlink()
+        self.assertEqual(library.public()[0]['id'],first_hash)
 
     def test_invalid_instructions_never_start_upload(self):
         existing = set(self.bridge.EDIT_FOLDER.iterdir())

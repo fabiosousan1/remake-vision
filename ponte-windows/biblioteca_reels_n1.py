@@ -28,7 +28,18 @@ class ReferenceLibrary:
                     resolved=path.resolve()
                     if resolved.is_relative_to(root):yield root,resolved
 
-    def scan(self):
+    def duplicates(self):
+        return {key:value['duplicateOf'] for key,value in self.labels.items()
+                if isinstance(value,dict) and re.fullmatch(r'[0-9a-f]{64}',key)
+                and re.fullmatch(r'[0-9a-f]{64}',str(value.get('duplicateOf','')))}
+
+    def identity(self,digest):
+        aliases=self.duplicates();seen=set()
+        while digest in aliases and digest not in seen:
+            seen.add(digest);digest=aliases[digest]
+        return digest
+
+    def scan(self,deduplicate=True):
         with self.lock:
             videos={};cache={}
             for root,path in self.files():
@@ -47,8 +58,11 @@ class ReferenceLibrary:
                     goal=next((label for word,label in [('autoridade','Autoridade'),('engajamento','Engajamento'),('vendas','Vendas'),('viral','Alcance / viral'),('alcance','Alcance / viral')] if word in normalized),'Geral')
                     label=self.labels.get(digest,{})
                     if goal=='Geral' and label.get('goal') in ('Alcance / viral','Autoridade','Engajamento','Vendas'):goal=label['goal']
-                    if digest not in videos or (videos[digest]['goal']=='Geral' and goal!='Geral'):
-                        videos[digest]={'id':digest,'name':path.name,'goal':goal,'size':stat.st_size,'path':path,'title':label.get('title','')}
+                    identity=self.identity(digest);key=identity if deduplicate else digest
+                    candidate={'id':digest,'duplicate_key':identity,'name':path.name,'goal':goal,'size':stat.st_size,'path':path,'title':label.get('title','')}
+                    previous=videos.get(key)
+                    if previous is None or (digest==identity,goal!='Geral')>(previous['id']==identity,previous['goal']!='Geral'):
+                        videos[key]=candidate
                 except OSError:continue
             self.cache=cache
             return list(videos.values())
@@ -62,7 +76,7 @@ class ReferenceLibrary:
 
     def find(self,token):
         if not re.fullmatch(r'[0-9a-f]{64}',token):return None
-        return next((row['path'] for row in self.scan() if row['id']==token),None)
+        return next((row['path'] for row in self.scan(deduplicate=False) if row['id']==token),None)
 
 
 def stream_video(handler,path):

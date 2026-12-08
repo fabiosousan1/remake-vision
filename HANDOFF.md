@@ -1,5 +1,14 @@
 # HANDOFF N1 — registro de colaboração
 
+## Remoção de Reels repetidos — 2026-12-07 — Codex / ChatGPT
+
+- Solicitação: retirar vídeos repetidos da galeria já publicada. Continuação da atualização do site autorizada nesta conversa.
+- Encontrada a mesma montagem em duas versões (Pinterest e TESTE_V14 com legendas em português); mantida a versão em português na galeria. Agrupamento editorial explícito em `duplicateOf`, sem reconhecimento automático que possa ocultar vídeos distintos por semelhança.
+- Galeria agora combina o catálogo local e IndexedDB por SHA-256, oculta cópias renomeadas/entre categorias, identifica importações antigas e impede novas importações duplicadas. Escolhas de categoria existentes são preservadas entre os registros agrupados. Não apaga arquivos nas pastas nem os registros antigos do navegador.
+- Catálogo ativo: 21 referências (4 alcance, 8 autoridade, 6 engajamento, 3 vendas). Os arquivos de todas as versões continuam disponíveis no computador; URLs antigas por hash continuam funcionando.
+- Testes: 30 Python, 18 Node; navegador real com cópias renomeadas em categorias diferentes, cópias de arquivos locais dentro do IndexedDB, migração de hashes e bloqueio de reimportação. Os quatro registros antigos usados no teste permaneceram intactos, com somente um cartão para cada conteúdo. Evidências: `.artifacts/reels-dedup/`.
+- Backup: `.backups/dedup_reels_20261207_222608/`. Atualização de scripts para `20261207-reels3`. Confirmar a publicação no GitHub Pages nas evidências finais.
+
 ## Reels por categoria e publicação autorizada — 2026-12-07 — Codex / ChatGPT
 
 - Solicitações atuais: “atualizar o reels de cada um” e “e atualiza o site”. Esta última autoriza publicar as melhorias locais já demonstradas; substitui o aguardo de aprovação registrado nas etapas anteriores.

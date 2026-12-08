@@ -20,7 +20,8 @@
     },
     "f01ee4e9d01d4ca75e732495be40c51a12eddb1affb50b5aec4ab1241ae298b5": {
       "goal": "Vendas",
-      "title": "Apresentação com comparação e moldura de celular"
+      "title": "Apresentação com comparação e moldura de celular",
+      "duplicateOf": "c0e877aee4aa97381c3583651e6329f6f56af8d4724b9639b85a7a7861658cfd"
     },
     "f3e489feb62ca61b8328060f7c1bb4352c558c30e5576949280ae599c3405248": {
       "goal": "Alcance / viral",

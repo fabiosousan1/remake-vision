@@ -244,7 +244,7 @@ class EditorHandler(Handler):
             self.send_response(204);self.end_headers();return
         if pathname=='/reference-library':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
-            return self.reply(200,{'videos':reference_library.public()})
+            return self.reply(200,{'videos':reference_library.public(),'duplicates':reference_library.duplicates()})
         if pathname.startswith('/reference-library/'):
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
             token=pathname.removeprefix('/reference-library/').removesuffix('.mp4')

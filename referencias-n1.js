@@ -5,6 +5,10 @@ const CATEGORY_KEY='n1-reel-categories-v1';
 let categoryOverrides={};
 try {const saved=JSON.parse(localStorage.getItem(CATEGORY_KEY)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))categoryOverrides=saved;} catch {}
 const rowKey=row=>(row.file?'browser-':'local-')+row.id;
+let aliases={};
+const isHash=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
+function identity(hash){const seen=new Set();while(aliases[hash]&&!seen.has(hash)){seen.add(hash);hash=aliases[hash];}return hash;}
+async function fileHash(file){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),byte=>byte.toString(16).padStart(2,'0')).join('');}
 const feedback=text=>{ $('example-message').textContent=text; $('reels-library-status').textContent=text; };
 function showReference(file){
   if(referenceURL)URL.revokeObjectURL(referenceURL);
@@ -25,6 +29,30 @@ async function libraryStore(mode,fn){
     const tx=db.transaction('videos',mode),request=fn(tx.objectStore('videos'));
     tx.oncomplete=()=>resolve(request.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   });
+}
+async function storedReferences(){
+  const rows=await libraryStore('readonly',store=>store.getAll()).catch(()=>[]);
+  const valid=rows.filter(row=>row&&row.file instanceof Blob&&typeof row.goal==='string');
+  for(const row of valid){
+    if(!isHash(row.sha256)){
+      row.sha256=await fileHash(row.file);
+      await libraryStore('readwrite',store=>store.put(row)).catch(()=>{});
+    }
+  }
+  return valid;
+}
+function uniqueReferences(rows){
+  const unique=new Map();
+  for(const row of rows){
+    const hash=row.sha256||row.id,key=identity(hash),old=unique.get(key);
+    const candidate={...row,categoryKeys:[rowKey(row)]};
+    if(!old){unique.set(key,candidate);continue;}
+    const rank=item=>(item.sha256||item.id)===key?2:0;
+    const winner=rank(candidate)>rank(old)?candidate:old;
+    winner.categoryKeys=[...new Set([...winner.categoryKeys,...old.categoryKeys,...candidate.categoryKeys])];
+    unique.set(key,winner);
+  }
+  return [...unique.values()].map(row=>({...row,goal:row.categoryKeys.map(key=>categoryOverrides[key]).find(value=>goals.includes(value))||row.goal}));
 }
 async function selectReference(row,button){
   button.disabled=true;
@@ -47,6 +75,7 @@ async function selectReference(row,button){
 function cardFor(row){
   const card=document.createElement('article'),video=document.createElement('video');
   card.className='reel-card';
+  card.dataset.referenceKey=identity(row.sha256||row.id);
   video.controls=true;video.playsInline=true;video.preload='metadata';video.muted=true;
   video.setAttribute('aria-label','Prévia de '+(row.title||row.file?.name||row.name));
   if(row.file){const url=URL.createObjectURL(row.file);galleryURLs.push(url);video.src=url;}
@@ -70,9 +99,9 @@ function cardFor(row){
 }
 async function renderExamples(){
   const version=++renderVersion;
-  const stored=await libraryStore('readonly',store=>store.getAll()).catch(()=>[]);
+  const stored=await storedReferences();
   if(version!==renderVersion)return;
-  const rows=[...localRows,...stored.filter(row=>row&&row.file instanceof Blob&&typeof row.goal==='string')].map(row=>({...row,goal:goals.includes(categoryOverrides[rowKey(row)])?categoryOverrides[rowKey(row)]:row.goal}));
+  const rows=uniqueReferences([...localRows,...stored]);
   galleryURLs.forEach(url=>URL.revokeObjectURL(url));galleryURLs=[];
   const root=$('example-gallery');root.replaceChildren();
   if($('example-filter').value==='Reels'){
@@ -104,6 +133,7 @@ async function refreshLocal(){
   const button=$('reels-refresh');button.disabled=true;
   try {
     const result=await bridgeRequest('/reference-library');
+    aliases=Object.fromEntries(Object.entries(result.duplicates||{}).filter(([key,value])=>isHash(key)&&isHash(value)));
     localRows=(result.videos||[]).filter(row=>/^[0-9a-f]{64}$/.test(row.id)&&row.url==='/reference-library/'+row.id+'.mp4'&&goals.includes(row.goal));
     localNotice=localRows.length?'Arquivos originais preservados.':'Coloque os MP4 em Downloads/videos de referencias ou importe abaixo.';
   } catch(error){localNotice='Abra a Ponte N1 atualizada para ver os vídeos do computador.';}
@@ -112,11 +142,15 @@ async function refreshLocal(){
 $('reels-refresh').onclick=refreshLocal;
 $('example-videos').onchange=async()=>{
   try {
+    const stored=await storedReferences(),known=new Set([...localRows,...stored].map(row=>identity(row.sha256||row.id)));
+    let added=0,duplicates=0;
     for(const file of $('example-videos').files){
       if(!file.size||file.size>250*1024*1024||!file.name.toLowerCase().endsWith('.mp4'))throw Error('Importe somente MP4 de até 250 MB.');
-      await libraryStore('readwrite',store=>store.add({file,goal:$('example-goal').value}));
+      const sha256=await fileHash(file),key=identity(sha256);
+      if(known.has(key)){duplicates++;continue;}
+      await libraryStore('readwrite',store=>store.add({file,sha256,goal:$('example-goal').value}));known.add(key);added++;
     }
-    $('example-videos').value='';await renderExamples();feedback('Referências salvas neste navegador.');
+    $('example-videos').value='';await renderExamples();feedback((added?'Referências salvas neste navegador. ':'Referências já disponíveis. ')+added+' adicionada(s); '+duplicates+' repetida(s) ignorada(s).');
   } catch(error){feedback('Não foi possível salvar: '+error.message);}
 };
 $('example-filter').onchange=()=>renderExamples().catch(error=>feedback(error.message));
