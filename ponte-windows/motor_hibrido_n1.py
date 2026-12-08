@@ -21,7 +21,9 @@ def main():
     p.add_argument("--video")
     p.add_argument("--saida")
     p.add_argument("--instructions",default="")
-    p.add_argument("--engine",choices=['basic','custom','remotion'],default='custom')
+    p.add_argument("--engine",choices=['basic','custom','remotion','reference','professional'],default='custom')
+    p.add_argument('--reference',action='append',default=[])
+    p.add_argument('--reference-profile')
     p.add_argument("--sem-legendas",action='store_true')
     a=p.parse_args()
     status=route(a.task)
@@ -49,6 +51,14 @@ def main():
         elif a.task == 'cortes' or a.engine == 'basic':
             from editor_n1 import edit
             edit(source,target,subtitle=a.task!='cortes' and not a.sem_legendas)
+        elif a.engine in ('reference','professional'):
+            if not a.reference:p.error('Informe --reference para editar com referência')
+            if a.engine=='professional':
+                from modelo_profissional_n1 import edit
+            else:
+                from edicao_referencia_n1 import edit
+            profile=json.loads(Path(a.reference_profile).read_text(encoding='utf-8')) if a.reference_profile else None
+            edit(source,a.reference,target,instructions=a.instructions,profile=profile)
         elif a.engine == 'remotion':
             from editor_remotion_n1 import edit
             edit(source,target,subtitle=not a.sem_legendas)

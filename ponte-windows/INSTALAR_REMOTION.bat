@@ -22,7 +22,7 @@ if not exist package.json (
  pause
  exit /b 1
 )
-node -e "const p=require('./package.json'); for(const name of ['remotion','@remotion/renderer','@remotion/bundler']){if(require(name+'/package.json').version!==p.dependencies[name])process.exit(1);require(name)}" >nul 2>nul
+node -e "const p=require('./package.json'); for(const [name,version] of Object.entries({...p.dependencies,...p.devDependencies})){if(require(name+'/package.json').version!==version)process.exit(1)};require('@remotion/renderer')" >nul 2>nul
 if not errorlevel 1 goto validar
 call npm ci --no-audit --no-fund
 if errorlevel 1 (

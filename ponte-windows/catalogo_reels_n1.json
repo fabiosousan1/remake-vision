@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "method": "Organização editorial sugerida após inspeção de quadros dos vídeos. Não representa medição de desempenho.",
+  "videos": {
+    "7a60e48c738a88182213dd16df57ec0a8f5f105f0642b5a9387b904cf885bbf2": {
+      "goal": "Vendas",
+      "title": "Antes e depois · apresentação de serviços"
+    },
+    "4372e78edfa2bc9c0347ff79660afbf3cfb022ce79645c61bf5c8b9e8ceb1e7f": {
+      "goal": "Autoridade",
+      "title": "Processo de criação com tipografia e molduras"
+    },
+    "bbd5e553f813ddf4eb0f353c597bbd5177cc0322dbd93e844625608bd3308819": {
+      "goal": "Engajamento",
+      "title": "Três dicas com listas e interface de celular"
+    },
+    "0df1a96755e633bb611648bf67b8f5ecedf09e1921b33313eadf6284c9470988": {
+      "goal": "Autoridade",
+      "title": "Explicação com comparação de bruto e edição"
+    },
+    "f01ee4e9d01d4ca75e732495be40c51a12eddb1affb50b5aec4ab1241ae298b5": {
+      "goal": "Vendas",
+      "title": "Apresentação com comparação e moldura de celular"
+    },
+    "f3e489feb62ca61b8328060f7c1bb4352c558c30e5576949280ae599c3405248": {
+      "goal": "Alcance / viral",
+      "title": "Ganchos visuais com palavras e cards animados"
+    },
+    "e802ae196c758c28e05b0fc8708514a46b603dd02509f87b542afb26c5fff37e": {
+      "goal": "Autoridade",
+      "title": "Conteúdo com equipamentos e CTA de comentário"
+    },
+    "cc58693687b75ae7cda8274b8c10e3fffaeb4f946677af380c04dbe85b600219": {
+      "goal": "Engajamento",
+      "title": "Anúncio com antes e depois e CTA"
+    },
+    "10a9ce06c048cf16e22ea3becd6b5579302c800bd9548e935f85b8af24f8ef20": {
+      "goal": "Alcance / viral",
+      "title": "Cortes rápidos e grafismos em mosaico"
+    },
+    "3478521ff79330c7b453269bb853418518d9b37176ac332d17290a5ac9a30314": {
+      "goal": "Engajamento",
+      "title": "Gancho de IA com demonstração no computador"
+    },
+    "0b1bef2eb7833e460a49999c29aa9b022a7e58244f0d1600b510e837c2bfaff2": {
+      "goal": "Engajamento",
+      "title": "Tutorial de perfil local com CTA de comentário"
+    },
+    "34f81270384a84d32af34ca110873e79bd7a5e3207727a6b41bd35524eeaa3f3": {
+      "goal": "Autoridade",
+      "title": "Comparativo de ferramentas e preços"
+    },
+    "72f6cc1df3ae90505d6acd6658d4c447f8e0e1c3fe280c26fc99ba91bf9f647f": {
+      "goal": "Autoridade",
+      "title": "Métricas de Reels em lista animada"
+    },
+    "ec3a813c20efeb6637c3c7de416e719e8f478186d363fbe79d120944f31f0101": {
+      "goal": "Autoridade",
+      "title": "Ferramentas de busca com cards e recortes"
+    },
+    "9e298c0108161f1d0feeb63be36a79df1d8b3d90ff94c6b87a1c7f6cf01b078f": {
+      "goal": "Autoridade",
+      "title": "Demonstração de edição em tela"
+    },
+    "57ac4afc65c7ce26b69193dcf1caa3d644b3b426b88a5258eb7cd12881683b79": {
+      "goal": "Engajamento",
+      "title": "Reação em três camadas de vídeo"
+    },
+    "1c33ed42b21e2d35693012c3e4499c55d713bf0001fc9fe8710b51edb2d8263b": {
+      "goal": "Engajamento",
+      "title": "Movimentos de câmera com convite para salvar"
+    },
+    "c0e877aee4aa97381c3583651e6329f6f56af8d4724b9639b85a7a7861658cfd": {
+      "goal": "Vendas",
+      "title": "Comparação profissional com legendas em português"
+    },
+    "35d3fc94bd2c47897a9b729541a6cce4b54b494001377cb3ec22bd0638f3ade1": {
+      "goal": "Autoridade",
+      "title": "Tecnologia com narrativa e imagens de apoio"
+    },
+    "49bff10547b4731d8153f58626b45f45081aa66a721470e106d6c77250691589": {
+      "goal": "Alcance / viral",
+      "title": "Cenas cotidianas e demonstração de IA"
+    },
+    "b1ac6c6db83b0422dd4e3308c24f18e264e73ed61fbf5b4827894a253493945a": {
+      "goal": "Alcance / viral",
+      "title": "Instagram · comparação de formatos em cena"
+    },
+    "5293a2ff217b60de3cd886a4895bb99bd2fac2640ecdd410d35a0b140a406366": {
+      "goal": "Vendas",
+      "title": "Edição em tela · prova visual de antes e depois"
+    }
+  }
+}

@@ -1,13 +1,125 @@
 (() => {
-let referenceURL;
-function showReference(file){if(referenceURL)URL.revokeObjectURL(referenceURL);const v=$('reference-preview');v.pause();v.removeAttribute('src');v.load();v.hidden=!file;if(file){referenceURL=URL.createObjectURL(file);v.src=referenceURL}else v.removeAttribute('src')}
+let referenceURL, galleryURLs=[], localRows=[], localNotice='', renderVersion=0;
+const goals=['Alcance / viral','Autoridade','Engajamento','Vendas','Geral'];
+const CATEGORY_KEY='n1-reel-categories-v1';
+let categoryOverrides={};
+try {const saved=JSON.parse(localStorage.getItem(CATEGORY_KEY)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))categoryOverrides=saved;} catch {}
+const rowKey=row=>(row.file?'browser-':'local-')+row.id;
+const feedback=text=>{ $('example-message').textContent=text; $('reels-library-status').textContent=text; };
+function showReference(file){
+  if(referenceURL)URL.revokeObjectURL(referenceURL);
+  const video=$('reference-preview');video.pause();video.removeAttribute('src');video.load();video.hidden=!file;
+  if(file){referenceURL=URL.createObjectURL(file);video.src=referenceURL;}
+  window.dispatchEvent(new Event('n1-reference-change'));
+}
 $('edit-reference').onchange=()=>showReference($('edit-reference').files[0]);
-const libraryDB=new Promise((resolve,reject)=>{const req=indexedDB.open('remake-reference-library',1);req.onupgradeneeded=()=>req.result.createObjectStore('videos',{keyPath:'id',autoIncrement:true});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
-async function libraryStore(mode,fn){const db=await libraryDB;return new Promise((resolve,reject)=>{const tx=db.transaction('videos',mode),req=fn(tx.objectStore('videos'));tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
-let galleryURLs=[];
-async function renderExamples(){const root=$('example-gallery');const stored=await libraryStore('readonly',s=>s.getAll());const rows=stored.filter(row=>row&&row.file instanceof Blob&&typeof row.goal==='string');galleryURLs.forEach(u=>URL.revokeObjectURL(u));galleryURLs=[];root.replaceChildren();root.style.display='block';for(const goal of ['Alcance / viral','Autoridade','Engajamento','Vendas']){if($('example-filter').value!=='Reels')continue;const heading=document.createElement('h3');heading.textContent=goal==='Alcance / viral'?'Reels para referência viral':'Reels para '+goal.toLowerCase();const lane=document.createElement('div');lane.style.cssText='display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 36px)/4);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;margin-bottom:20px';const nav=document.createElement('div');nav.style.cssText='display:flex;justify-content:flex-end;gap:8px';for(const [dir,txt] of [[-1,'‹ Anterior'],[1,'Mais exemplos ›']]){const arrow=document.createElement('button');arrow.type='button';arrow.className='secondary';arrow.textContent=txt;arrow.onclick=()=>lane.scrollBy({left:dir*lane.clientWidth,behavior:'smooth'});nav.append(arrow)}root.append(heading,nav,lane);const group=rows.filter(row=>row.goal===goal);if(!group.length){const empty=document.createElement('small');empty.textContent='Nenhuma referência salva. Importe um MP4 com este objetivo.';lane.append(empty)}for(const row of group){const card=document.createElement('div'),v=document.createElement('video'),b=document.createElement('button'),label=document.createElement('small');card.style.cssText='min-width:0;scroll-snap-align:start';const url=URL.createObjectURL(row.file);galleryURLs.push(url);v.src=url;v.controls=false;v.tabIndex=0;v.setAttribute('role','button');v.setAttribute('aria-label','Selecionar '+row.file.name);v.style.cursor='pointer';v.onclick=()=>b.click();v.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click()}};v.playsInline=true;v.preload='metadata';v.muted=true;v.onmouseenter=()=>v.play().catch(()=>{});v.onmouseleave=()=>v.pause();v.style.width='100%';v.style.aspectRatio='9 / 16';v.style.objectFit='contain';label.textContent=row.goal+' • '+row.file.name;b.type='button';b.className='secondary';b.textContent='Consultar referência';b.dataset.reference='true';b.onclick=()=>{const dt=new DataTransfer();dt.items.add(row.file);$('edit-reference').files=dt.files;showReference(row.file);for(const el of root.querySelectorAll('button[data-reference]'))el.textContent='Consultar referência';b.textContent='Referência selecionada';$('reference-preview').scrollIntoView({block:'nearest',behavior:'smooth'})};card.append(v,label,b);lane.append(card)}}for(const [format,goals] of [['Carrosséis',['Engajamento','Autoridade','Salvamento','Compartilhamento','Vendas']],['Stories',['Compartilhamento','Engajamento','Vendas']]]){if($('example-filter').value!==format)continue;const h=document.createElement('h2');h.textContent=format;root.append(h);for(const goal of goals){const title=document.createElement('h3');title.textContent=format+' para '+goal.toLowerCase();const note=document.createElement('small');note.textContent='Seção reservada para referências. Importação e edição deste formato em desenvolvimento.';root.append(title,note)}}}
-$('example-videos').onchange=async()=>{try{for(const file of $('example-videos').files){if(!file.size||file.size>250*1024*1024||!file.name.toLowerCase().endsWith('.mp4'))throw Error('Importe somente MP4 de até 250 MB.');await libraryStore('readwrite',s=>s.add({file,goal:$('example-goal').value}));}$('example-videos').value='';await renderExamples();$('example-message').textContent='Referências salvas neste navegador.'}catch(e){$('example-message').textContent='Não foi possível salvar: '+e.message}};
-$('example-filter').onchange=()=>renderExamples().catch(e=>$('example-message').textContent=e.message);
-renderExamples().catch(e=>$('example-message').textContent=e.message);
-
+$('edit-reference-clear').onclick=()=>{$('edit-reference').value='';showReference(null);};
+const libraryDB=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('remake-reference-library',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('videos',{keyPath:'id',autoIncrement:true});
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+});
+async function libraryStore(mode,fn){
+  const db=await libraryDB;
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('videos',mode),request=fn(tx.objectStore('videos'));
+    tx.oncomplete=()=>resolve(request.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  });
+}
+async function selectReference(row,button){
+  button.disabled=true;
+  try {
+    let file=row.file;
+    if(!file){
+      const response=await fetch(BRIDGE_URL+row.url);
+      if(!response.ok)throw Error('Não foi possível abrir este vídeo. Atualize a lista.');
+      file=new File([await response.blob()],row.name,{type:'video/mp4'});
+    }
+    if(file.size>250*1024*1024)throw Error('Cada referência deve ter até 250 MB.');
+    const transfer=new DataTransfer();
+    for(const existing of $('edit-reference').files)if(existing.name!==file.name||existing.size!==file.size)transfer.items.add(existing);
+    if(transfer.items.length>=10)throw Error('Limite de 10 referências. Limpe a seleção para trocar.');
+    transfer.items.add(file);$('edit-reference').files=transfer.files;showReference(file);
+    button.textContent='Referência selecionada';feedback('Referência adicionada: '+file.name);
+    $('reference-preview').scrollIntoView({block:'nearest',behavior:'smooth'});
+  } catch(error){feedback(error.message);} finally {button.disabled=false;}
+}
+function cardFor(row){
+  const card=document.createElement('article'),video=document.createElement('video');
+  card.className='reel-card';
+  video.controls=true;video.playsInline=true;video.preload='metadata';video.muted=true;
+  video.setAttribute('aria-label','Prévia de '+(row.title||row.file?.name||row.name));
+  if(row.file){const url=URL.createObjectURL(row.file);galleryURLs.push(url);video.src=url;}
+  else {video.crossOrigin='anonymous';video.src=BRIDGE_URL+row.url;card.dataset.localReference=row.id;}
+  const title=document.createElement('strong');title.textContent=row.title||row.file?.name||row.name;title.title=row.file?.name||row.name;
+  const label=document.createElement('small');label.textContent=row.goal+' · '+(row.file?'Neste navegador':'No computador');
+  const category=document.createElement('label');category.className='reel-category';category.textContent='Categoria deste Reel';
+  const select=document.createElement('select');select.dataset.reelCategory='true';
+  goals.forEach(goal=>select.add(new Option(goal==='Geral'?'Outras referências':goal,goal)));select.value=row.goal;
+  select.onchange=async()=>{
+    try {
+      const updated={...categoryOverrides,[rowKey(row)]:select.value};
+      localStorage.setItem(CATEGORY_KEY,JSON.stringify(updated));categoryOverrides=updated;
+      await renderExamples();feedback('Categoria atualizada para '+select.value+'.');
+    } catch(error){feedback('Não foi possível salvar a categoria: '+error.message);}
+  };
+  category.append(select);
+  const button=document.createElement('button');button.type='button';button.className='secondary';
+  button.textContent='Adicionar referência';button.dataset.reference='true';button.onclick=()=>selectReference(row,button);
+  card.append(video,title,label,category,button);return card;
+}
+async function renderExamples(){
+  const version=++renderVersion;
+  const stored=await libraryStore('readonly',store=>store.getAll()).catch(()=>[]);
+  if(version!==renderVersion)return;
+  const rows=[...localRows,...stored.filter(row=>row&&row.file instanceof Blob&&typeof row.goal==='string')].map(row=>({...row,goal:goals.includes(categoryOverrides[rowKey(row)])?categoryOverrides[rowKey(row)]:row.goal}));
+  galleryURLs.forEach(url=>URL.revokeObjectURL(url));galleryURLs=[];
+  const root=$('example-gallery');root.replaceChildren();
+  if($('example-filter').value==='Reels'){
+    for(const goal of goals){
+      const heading=document.createElement('h3');heading.textContent=goal==='Geral'?'Outras referências de Reels':goal==='Alcance / viral'?'Reels para referência viral':'Reels para '+goal.toLowerCase();
+      const lane=document.createElement('div');lane.className='reels-lane';
+      lane.setAttribute('aria-label',heading.textContent);
+      const nav=document.createElement('div');nav.className='reels-nav';
+      for(const [direction,text] of [[-1,'‹ Anterior'],[1,'Mais exemplos ›']]){
+        const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=text;
+        button.onclick=()=>lane.scrollBy({left:direction*lane.clientWidth,behavior:'smooth'});nav.append(button);
+      }
+      const group=rows.filter(row=>row.goal===goal);
+      if(!group.length){const empty=document.createElement('small');empty.textContent='Nenhuma referência com este objetivo. Importe um MP4 para adicionar.';lane.append(empty);}
+      group.forEach(row=>lane.append(cardFor(row)));root.append(heading,nav,lane);
+    }
+    $('reels-library-status').textContent=rows.length+' vídeo(s) de referência disponível(is). '+localNotice;
+  } else {
+    const format=$('example-filter').value;
+    const heading=document.createElement('h2');heading.textContent=format;root.append(heading);
+    for(const goal of format==='Carrosséis'?['Engajamento','Autoridade','Salvamento','Compartilhamento','Vendas']:['Compartilhamento','Engajamento','Vendas']){
+      const title=document.createElement('h3');title.textContent=format+' para '+goal.toLowerCase();
+      const note=document.createElement('small');note.textContent='Seção reservada para referências. Importação e edição deste formato em desenvolvimento.';root.append(title,note);
+    }
+    $('reels-library-status').textContent='';
+  }
+}
+async function refreshLocal(){
+  const button=$('reels-refresh');button.disabled=true;
+  try {
+    const result=await bridgeRequest('/reference-library');
+    localRows=(result.videos||[]).filter(row=>/^[0-9a-f]{64}$/.test(row.id)&&row.url==='/reference-library/'+row.id+'.mp4'&&goals.includes(row.goal));
+    localNotice=localRows.length?'Arquivos originais preservados.':'Coloque os MP4 em Downloads/videos de referencias ou importe abaixo.';
+  } catch(error){localNotice='Abra a Ponte N1 atualizada para ver os vídeos do computador.';}
+  finally {button.disabled=false;await renderExamples();}
+}
+$('reels-refresh').onclick=refreshLocal;
+$('example-videos').onchange=async()=>{
+  try {
+    for(const file of $('example-videos').files){
+      if(!file.size||file.size>250*1024*1024||!file.name.toLowerCase().endsWith('.mp4'))throw Error('Importe somente MP4 de até 250 MB.');
+      await libraryStore('readwrite',store=>store.add({file,goal:$('example-goal').value}));
+    }
+    $('example-videos').value='';await renderExamples();feedback('Referências salvas neste navegador.');
+  } catch(error){feedback('Não foi possível salvar: '+error.message);}
+};
+$('example-filter').onchange=()=>renderExamples().catch(error=>feedback(error.message));
+renderExamples().catch(error=>feedback(error.message));
+refreshLocal().catch(error=>feedback(error.message));
 })();

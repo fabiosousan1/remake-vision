@@ -6,12 +6,11 @@ const path = require('node:path');
 
 function setup({state = {}, capabilities, post, storage} = {}) {
   const elements = new Map(), timers = new Map(), requests = [], events = {};
+  const makeElement=()=>({value:'',files:[],style:{},hidden:true,disabled:false,textContent:'',children:[],
+    pause(){},load(){},removeAttribute(name){delete this[name];},replaceChildren(...children){this.children=children;},
+    append(...children){this.children.push(...children);},add(){},click(){},remove(){},showModal(){this.open=true;},close(){this.open=false;}});
   const element = id => {
-    if (!elements.has(id)) elements.set(id, {
-      value: '', files: [], style: {}, hidden: true, disabled: false, textContent: '',
-      pause() {}, load() {}, removeAttribute(name) { delete this[name]; },
-      replaceChildren() {}, add() {}, showModal() { this.open = true; }, close() { this.open = false; }
-    });
+    if (!elements.has(id)) elements.set(id,makeElement());
     return elements.get(id);
   };
   element('edit-engine').value = 'custom';
@@ -19,15 +18,15 @@ function setup({state = {}, capabilities, post, storage} = {}) {
   const context = {
     $: element, BRIDGE_URL: 'http://bridge', console, Option: function() {},
     localStorage: {getItem: key => data.get(key), setItem: (key, value) => data.set(key, value)},
-    document: {addEventListener() {}, hidden: false, body: {appendChild() {}}, createElement: () => ({click() {}, remove() {}})},
+    document: {addEventListener() {}, hidden: false, body: {appendChild() {}}, createElement: makeElement},
     window: {addEventListener: (name, fn) => events[name] = fn},
     URL: {createObjectURL: () => 'blob:preview', revokeObjectURL() {}},
     setTimeout: (fn, delay) => { const key = Symbol(); timers.set(key, {fn, delay}); return key; },
     clearTimeout: key => timers.delete(key),
-    bridgeRequest: async route => route === '/edit-status' ? {...state} : capabilities || {api_version: 2, custom: true, basic: true, remotion: true},
+    bridgeRequest: async route => route === '/edit-status' ? {...state} : capabilities || {api_version: 2, custom: true, basic: true, remotion: true,reference:true,professional:true,batch:true},
     fetch: async (url, options) => {
       requests.push({url, options});
-      if (options?.method === 'POST') return post ? post() : {ok: true, json: async () => ({ok: true})};
+      if (options?.method === 'POST') return post ? post(url,options) : {ok: true, json: async () => url.includes('/edit-assets?')?{id:String(requests.length).padStart(32,'0')}:{ok: true}};
       return {ok: true, blob: async () => ({size: 8, type: 'video/mp4'})};
     }
   };
@@ -47,7 +46,7 @@ test('interface contém os elementos usados pelo controle de edição', () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'IDs devem ser únicos');
   for (const match of script.matchAll(/\$\('([^']+)'\)/g)) assert.ok(ids.includes(match[1]), match[1]);
-  assert.match(html, /<script src="editor-n1.js" defer><\/script>/);
+  assert.match(html, /<script src="editor-n1.js(?:\?[^"]+)?" defer><\/script>/);
 });
 
 test('recupera um resultado existente ao abrir e mantém oculto após remover', async () => {
@@ -155,4 +154,67 @@ test('carrega estilos antigos válidos, ignora itens corrompidos e ativa modo pe
   assert.equal(app.element('edit-instructions').value, 'premium');
   assert.equal(app.element('edit-engine').value, 'custom');
   assert.equal(app.element('edit-instructions').disabled, false);
+});
+
+test('selecionar referência ativa o modo que a aplica a todos os vídeos do lote',async()=>{
+  const app=setup();await app.flush();
+  app.element('edit-video').files=[{name:'um.mp4',size:100},{name:'dois.mp4',size:100}];
+  app.element('edit-reference').files=[{name:'ref.mp4',size:100}];
+  app.events['n1-reference-change']();
+  assert.equal(app.element('edit-engine').value,'reference');
+  await app.element('edit-start').onclick();
+  const submit=app.requests.find(request=>request.url.endsWith('/edit-batch'));
+  assert.ok(submit);const body=JSON.parse(submit.options.body);
+  assert.equal(body.engine,'reference');assert.equal(body.videos.length,2);assert.equal(body.references.length,1);
+  assert.equal(app.requests.filter(request=>request.url.includes('/edit-assets?')).length,3);
+});
+
+test('referência nunca é ignorada silenciosamente por outro motor',async()=>{
+  const app=setup();await app.flush();
+  app.element('edit-video').files=[{name:'video.mp4',size:100}];
+  app.element('edit-reference').files=[{name:'ref.mp4',size:100}];
+  await app.element('edit-start').onclick();
+  assert.equal(app.requests.length,0);assert.match(app.element('edit-status').textContent,/Escolha Editar com referência/);
+});
+
+test('resultado de lote parcial permite baixar o vídeo concluído pelo seu índice',async()=>{
+  const app=setup({state:{finished:true,job_id:'lote',error:'Falha em um vídeo',items:[
+    {name:'ok.mp4',status:'completed',output:'ok.mp4'}, {name:'falha.mp4',status:'error',output:'',error:'Falhou'}]}});
+  await app.flush();
+  assert.equal(app.element('edited-preview').hidden,false);
+  assert.equal(app.element('edit-batch-results').children.length,2);
+  await app.element('edit-result').onclick();
+  assert.ok(app.requests.some(request=>request.url.endsWith('/edit-result?item=0')));
+  assert.match(app.element('edit-status').textContent,/Download solicitado/);
+});
+
+test('carregar um estilo mantém a aplicação das referências selecionadas',async()=>{
+  const app=setup({storage:{'n1-edit-styles-v1':JSON.stringify([{name:'Meu estilo',instructions:'premium'}])}});await app.flush();
+  app.element('edit-reference').files=[{name:'ref.mp4',size:100}];app.events['n1-reference-change']();
+  app.element('edit-style-list').onchange({target:{value:'0'}});
+  assert.equal(app.element('edit-engine').value,'reference');
+  assert.equal(app.element('edit-instructions').value,'premium');
+});
+
+test('modelo profissional usa a fila de referência e mantém a escolha ao selecionar arquivos',async()=>{
+  const app=setup();await app.flush();
+  app.element('edit-engine').value='professional';app.element('edit-engine').onchange();
+  app.element('edit-reference').files=[{name:'ref.mp4',size:100}];app.events['n1-reference-change']();
+  app.element('edit-video').files=[{name:'bruto.mp4',size:100}];
+  assert.equal(app.element('edit-engine').value,'professional');
+  assert.equal(app.element('edit-instructions').disabled,false);
+  await app.element('edit-start').onclick();
+  const request=app.requests.find(r=>r.url.endsWith('/edit-batch'));
+  assert.ok(request);
+  assert.equal(JSON.parse(request.options.body).engine,'professional');
+  assert.equal(JSON.parse(request.options.body).references.length,1);
+});
+
+test('modelo profissional exige referência antes de enviar uploads',async()=>{
+  const app=setup();await app.flush();
+  app.element('edit-engine').value='professional';
+  app.element('edit-video').files=[{name:'bruto.mp4',size:100}];
+  await app.element('edit-start').onclick();
+  assert.equal(app.requests.length,0);
+  assert.match(app.element('edit-status').textContent,/referência/);
 });

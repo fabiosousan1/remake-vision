@@ -1,4 +1,5 @@
 import React from 'react';
+import {ProfessionalReference} from './ProfessionalReference';
 import {AbsoluteFill,Composition,OffthreadVideo,Img,registerRoot,staticFile,useCurrentFrame,useVideoConfig,interpolate,spring} from 'remotion';
 const themes={educativo:{accent:'#d9fa72',ink:'#111111',font:'Impact, Arial Black, sans-serif'},premium:{accent:'#68e4d1',ink:'#101c24',font:'Arial, sans-serif'},cinema:{accent:'#f4e6d0',ink:'#161616',font:'Georgia, serif'}};
 const clamp={extrapolateLeft:'clamp',extrapolateRight:'clamp'};
@@ -31,5 +32,8 @@ function Video({words=[],duration=1,source='input.mp4',style='premium',scenes=[]
  </div>}
  </AbsoluteFill>;
 }
-function Root(){return <Composition id="RemakeVision" component={Video} width={1080} height={1920} fps={30} durationInFrames={30} defaultProps={{words:[],duration:1,source:'input.mp4',style:'premium',scenes:[],captionSize:64,showCaptions:true}} calculateMetadata={({props})=>({durationInFrames:Math.max(1,Math.ceil(props.duration*30))})}/>;}
+function Root(){return <>
+ <Composition id="RemakeVision" component={Video} width={1080} height={1920} fps={30} durationInFrames={30} defaultProps={{words:[],duration:1,source:'input.mp4',style:'premium',scenes:[],captionSize:64,showCaptions:true}} calculateMetadata={({props})=>({durationInFrames:Math.max(1,Math.ceil(props.duration*30))})}/>
+ <Composition id="N1Professional" component={ProfessionalReference} width={1080} height={1920} fps={30} durationInFrames={360} defaultProps={{source:'input.mp4',captions:[],duration:12,template:{accent:'#D4E900',cycleSeconds:26.4,title:'Sua edição',brand:'REMAKE VISION'}}} calculateMetadata={({props})=>({durationInFrames:Math.max(1,Math.ceil(props.duration*30))})}/>
+ </>;}
 registerRoot(Root);

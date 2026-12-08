@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import subprocess
+import time
 import unittest
 from unittest.mock import patch
 from urllib.parse import quote
@@ -31,6 +33,8 @@ class BridgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
+        cls.fixture=Path(cls.temp.name)/'fixture.mp4'
+        subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i','color=c=orange:s=160x240:d=1','-c:v','libx264',str(cls.fixture)],check=True)
         spec = importlib.util.spec_from_file_location('ponte_test', ROOT / 'ponte_n1.py')
         cls.bridge = importlib.util.module_from_spec(spec)
         with patch.object(Path, 'home', return_value=Path(cls.temp.name)):
@@ -46,7 +50,7 @@ class BridgeTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def setUp(self):
-        self.bridge.edit_state.update(running=False, finished=False, error='', output='', clips=0)
+        self.bridge.edit_state.update(running=False, finished=False, error='', output='', clips=0,items=[])
 
     def request(self, method, route, body=None, headers=None):
         conn = http.client.HTTPConnection(*self.server.server_address, timeout=5)
@@ -100,6 +104,37 @@ class BridgeTests(unittest.TestCase):
         self.assertIn('ffmpeg', data['missing']['custom'])
         self.assertIn('cinematografico', data['presets'])
 
+    def test_reference_catalog_deduplicates_and_streams_ranges(self):
+        folder=self.bridge.FOLDER/'REELS'/'Reels autoridade'
+        folder.mkdir(parents=True,exist_ok=True)
+        content=self.fixture.read_bytes()
+        (folder/'exemplo.mp4').write_bytes(content)
+        duplicate=self.bridge.DATA_DIR/'videos de referencias'
+        duplicate.mkdir(parents=True,exist_ok=True)
+        (duplicate/'copia.mp4').write_bytes(content)
+        isolated=patch.object(self.bridge,'reference_library',self.bridge.ReferenceLibrary([folder.parent,duplicate]))
+        isolated.start();self.addCleanup(isolated.stop)
+        status,data=self.request('GET','/reference-library')
+        self.assertEqual(status,200)
+        self.assertEqual(len(data['videos']),1)
+        row=data['videos'][0]
+        self.assertEqual(row['goal'],'Autoridade')
+        self.assertNotIn('path',row)
+        library=self.bridge.ReferenceLibrary([duplicate])
+        library.labels[row['id']]={'goal':'Vendas','title':'Demonstração com CTA'}
+        classified=library.public()[0]
+        self.assertEqual(classified['goal'],'Vendas')
+        self.assertEqual(classified['title'],'Demonstração com CTA')
+        code,body=self.request('GET',row['url'],headers={'Range':'bytes=0-31'})
+        self.assertEqual(code,206)
+        self.assertEqual(body,content[:32])
+        self.assertEqual(self.request('GET',row['url'],headers={'Range':'bytes=-16'})[1],content[-16:])
+        for value in ('bytes=99999999-','bytes=10-2','bytes=abc','bytes=-0'):
+            self.assertEqual(self.request('GET',row['url'],headers={'Range':value})[0],416)
+        self.assertEqual(self.request('GET','/reference-library/../README.md')[0],404)
+        self.assertEqual(self.request('GET','/reference-library',headers={'Origin':'https://example.com'})[0],403)
+        (folder/'exemplo.mp4').unlink();(duplicate/'copia.mp4').unlink()
+
     def test_invalid_instructions_never_start_upload(self):
         existing = set(self.bridge.EDIT_FOLDER.iterdir())
         for instructions in ('trilha sonora', 'b-roll', 'comando desconhecido', 'x' * 2001):
@@ -125,6 +160,46 @@ class BridgeTests(unittest.TestCase):
         self.assertIn('corrompido',self.bridge.edit_state['error'])
         self.assertFalse(source.exists())
         self.assertEqual(previous.read_bytes(),b'preserve')
+
+    def test_reference_batch_continues_after_one_failure_and_serves_each_result(self):
+        def upload(role,name):
+            code,data=self.request('POST','/edit-assets?role='+role,self.fixture.read_bytes(),{'Content-Type':'video/mp4','X-Video-Name':name})
+            self.assertEqual(code,201);return data['id']
+        references=[upload('reference','referencia.mp4')]
+        videos=[upload('video','falha.mp4'),upload('video','sucesso.mp4')]
+        calls=[]
+        def render(source,target,engine,instructions,refs,profile):
+            calls.append((engine,len(refs),json.loads(Path(profile).read_text(encoding='utf-8'))))
+            if len(calls)==1:raise RuntimeError('Falha isolada de teste')
+            target.write_bytes(self.fixture.read_bytes());return target.with_suffix('.log')
+        payload={'videos':videos,'references':references,'engine':'reference','instructions':'premium'}
+        with patch.object(self.bridge,'render_edit',side_effect=render):
+            code,_=self.request('POST','/edit-batch',json.dumps(payload),{'Content-Type':'application/json'})
+            self.assertEqual(code,202)
+            deadline=time.monotonic()+8
+            while time.monotonic()<deadline:
+                state=self.request('GET','/edit-status')[1]
+                if state['finished']:break
+                time.sleep(.02)
+            self.assertTrue(state['finished'])
+        self.assertEqual(state['completed'],1)
+        self.assertEqual([item['status'] for item in state['items']],['error','completed'])
+        self.assertEqual(state['reference_count'],1)
+        self.assertEqual(calls[0][0],'reference');self.assertEqual(calls[0][1],1)
+        self.assertEqual(calls[0][2]['referencias'][0]['arquivo'],'referencia.mp4')
+        self.assertEqual(self.request('GET','/edit-result?item=0')[0],404)
+        self.assertEqual(self.request('GET','/edit-result?item=1'),(200,self.fixture.read_bytes()))
+        self.bridge.restore_edit_state()
+        self.assertEqual(self.bridge.edit_state['completed'],1)
+
+    def test_missing_reference_is_rejected_and_staged_upload_can_be_discarded(self):
+        code,asset=self.request('POST','/edit-assets?role=video',self.fixture.read_bytes(),{'Content-Type':'video/mp4','X-Video-Name':'teste.mp4'})
+        self.assertEqual(code,201)
+        payload={'videos':[asset['id']],'references':[],'engine':'reference'}
+        self.assertEqual(self.request('POST','/edit-batch',json.dumps(payload),{'Content-Type':'application/json'})[0],422)
+        self.assertFalse(self.bridge.edit_state['running'])
+        self.assertEqual(self.request('POST','/edit-assets/discard',json.dumps({'ids':[asset['id']]}),{'Content-Type':'application/json'})[0],200)
+        with self.assertRaises(ValueError):self.bridge.asset_store.get(asset['id'],'video')
 
     def test_busy_and_invalid_uploads(self):
         with patch.object(self.bridge, 'edit_capabilities', return_value={'basic': True}):

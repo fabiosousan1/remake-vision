@@ -5,9 +5,9 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const url = process.argv[2] || 'http://127.0.0.1:8877/';
-const output = path.resolve('.artifacts/validacao_n1');
+const output = path.resolve(process.env.N1_BROWSER_ARTIFACT_DIR || '.artifacts/validacao_n1');
 fs.mkdirSync(output, {recursive: true});
-const fixture = fs.readFileSync(path.join(output, 'entrada_fala.mp4')).toString('base64');
+const fixture = fs.readFileSync(path.resolve(process.argv[3] || '.artifacts/validacao_n1/entrada_fala.mp4')).toString('base64');
 const browserPath = process.env.REMOTION_BROWSER_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const results = [], errors = [];
 let browser;
@@ -40,7 +40,7 @@ async function main() {
     window.fetch = async (input, options = {}) => {
       const endpoint = new URL(String(input), location.href);
       const route = endpoint.pathname;
-      window.__n1Calls.push({url: endpoint.href, method: options.method || 'GET', headers: options.headers || {}});
+      window.__n1Calls.push({url: endpoint.href, method: options.method || 'GET', headers: options.headers || {},body:typeof options.body==='string'?options.body:undefined});
       const json = (value, status = 200) => new Response(JSON.stringify(value), {status, headers: {'Content-Type': 'application/json'}});
       if (endpoint.hostname === 'docs.googleapis.com') return json({body: {content: [{paragraph: {elements: [{textRun: {content: 'https://www.pinterest.com/pin/123456789/'}}]}}]}});
       if (endpoint.hostname === 'www.googleapis.com' && endpoint.searchParams.has('alt')) return new Response(window.__n1File, {headers: {'Content-Type': 'video/mp4'}});
@@ -49,6 +49,8 @@ async function main() {
         if (route === '/edit-status') return json(window.__n1State);
         if (route === '/edit-result') return new Response(window.__n1File, {headers: {'Content-Type': 'video/mp4'}});
         if (route === '/edit' && options.method === 'POST') { window.__n1State = {running: true, finished: false}; return json({ok: true}, 202); }
+        if (route === '/edit-assets') {window.__n1AssetIndex=(window.__n1AssetIndex||0)+1;return json({id:String(window.__n1AssetIndex).padStart(32,'0')},201);}
+        if (route === '/edit-batch') {window.__n1State={running:true,finished:false,job_id:'reference-batch',stage:'analisando_referencias',items:[],total:2,completed:0};return json({ok:true},202);}
         if (route === '/drive-save') return json({ok: true});
         if (route === '/download') return json({accepted: 1}, 202);
         if (route === '/status') return json({folder: 'Pasta sintética', running: false, done: 1, total: 1, errors: []});
@@ -114,6 +116,7 @@ async function main() {
     await click('tab-editor');
     await evaluate(() => document.querySelector('#example-gallery button[data-reference]').click());
     assert.equal(await evaluate(() => document.getElementById('reference-preview').hidden), false);
+    assert.equal(await evaluate(() => document.getElementById('edit-engine').value), 'reference');
     await evaluate(() => {document.getElementById('example-filter').value='Stories';document.getElementById('example-filter').dispatchEvent(new Event('change'));});
     await waitFor(() => document.getElementById('example-gallery').textContent.includes('Stories'), 'filtro Stories');
     await evaluate(() => {document.getElementById('example-filter').value='Reels';document.getElementById('example-filter').dispatchEvent(new Event('change'));});
@@ -137,6 +140,7 @@ async function main() {
   });
   await check('estilos salvos, prévia bruta e envio do motor escolhido', async () => {
     await click('tab-editor');
+    await click('edit-reference-clear');
     await evaluate(() => {
       document.getElementById('edit-instructions').value='premium, zoom';document.getElementById('edit-style-name').value='Teste N1';
     });
@@ -165,6 +169,50 @@ async function main() {
     assert.equal(await evaluate(() => document.getElementById('edited-preview').hidden), false);
     await click('edit-delete');await click('delete-video-yes');
     assert.equal(await evaluate(() => document.getElementById('edited-preview').hidden), true);
+  });
+  await check('duas referências são enviadas e aplicadas a dois vídeos do lote',async()=>{
+    await evaluate(()=>{
+      window.__n1CancelSave=false;
+      const refs=new DataTransfer(),videos=new DataTransfer();
+      for(let index=1;index<=2;index++){
+        refs.items.add(new File([window.__n1File],'referencia-'+index+'.mp4',{type:'video/mp4'}));
+        videos.items.add(new File([window.__n1File],'bruto-'+index+'.mp4',{type:'video/mp4'}));
+      }
+      document.getElementById('edit-reference').files=refs.files;document.getElementById('edit-reference').dispatchEvent(new Event('change'));
+      document.getElementById('edit-video').files=videos.files;document.getElementById('edit-video').dispatchEvent(new Event('change'));
+      document.getElementById('edit-instructions').value='';
+    });
+    assert.equal(await evaluate(()=>document.getElementById('edit-engine').value),'reference');
+    await click('edit-start');
+    await waitFor(()=>window.__n1Calls.some(call=>call.url?.endsWith('/edit-batch')),'lote com referência');
+    const payload=await evaluate(()=>JSON.parse(window.__n1Calls.find(call=>call.url?.endsWith('/edit-batch')).body));
+    assert.equal(payload.references.length,2);assert.equal(payload.videos.length,2);assert.equal(payload.engine,'reference');
+    await evaluate(()=>{
+      window.__n1State={running:false,finished:true,job_id:'reference-batch',reference_count:2,completed:1,total:2,
+        reference_profile:{destaque:'F28C28',ritmo:3.2,layout:'inteiro'},
+        items:[{name:'bruto-1.mp4',status:'completed',output:'ref-result.mp4'},
+               {name:'bruto-2.mp4',status:'error',output:'',error:'Falha isolada de teste'}]};
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(()=>document.querySelectorAll('#edit-batch-results .batch-result').length===2,'resultados do lote');
+    await waitFor(()=>!document.getElementById('edited-preview').hidden,'prévia do lote');
+    assert.match(await evaluate(()=>document.getElementById('edit-reference-analysis').textContent),/Referências analisadas: 2/);
+    await evaluate(()=>{window.__n1BeforeBatchDownload=window.__n1Saved.length;});await click('edit-result');
+    await waitFor(()=>window.__n1Saved.length===window.__n1BeforeBatchDownload+1,'download do item concluído');
+    assert.ok(await evaluate(()=>window.__n1Calls.some(call=>call.url?.includes('/edit-result?item=0'))));
+  });
+  await check('modelo profissional selecionado envia referências pela fila',async()=>{
+    await evaluate(()=>{
+      window.__n1Calls=[];
+      const select=document.getElementById('edit-engine');select.value='professional';select.dispatchEvent(new Event('change'));
+      document.getElementById('edit-reference').dispatchEvent(new Event('change'));
+    });
+    assert.equal(await evaluate(()=>document.getElementById('edit-engine').value),'professional');
+    assert.match(await evaluate(()=>document.getElementById('edit-start').textContent),/modelo profissional/);
+    await click('edit-start');
+    await waitFor(()=>window.__n1Calls.some(call=>call.url?.endsWith('/edit-batch')),'lote profissional');
+    const payload=await evaluate(()=>JSON.parse(window.__n1Calls.find(call=>call.url?.endsWith('/edit-batch')).body));
+    assert.equal(payload.engine,'professional');assert.equal(payload.references.length,2);
   });
   await check('layout desktop e celular sem rolagem horizontal', async () => {
     for (const [width,height,name] of [[1440,1000,'desktop'],[390,844,'celular']]) {

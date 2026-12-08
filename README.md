@@ -31,34 +31,44 @@ A ponte aceita a origem oficial `https://fabiosousan1.github.io` e sua própria 
 | Edição básica | Corta silêncios, adapta para 1080×1920 e aplica legendas sincronizadas. |
 | Cinematográfico N1 | Executa o V14 com enquadramento, legendas, títulos, ajustes de cor, zoom e áudio. |
 | Remotion | Usa a composição React existente com vídeo, áudio, legendas e títulos, exportando H.264/AAC em BT.709. |
+| Editar com referência | Analisa os MP4 selecionados, adapta paleta, contraste, saturação, ritmo visual, zoom e composição, e gera um MP4 por vídeo bruto. |
+| Profissional em camadas | Usa o modelo de comparação inspirado em TESTE_V14: duas janelas sincronizadas, grade, brilho, fonte Montserrat local, legendas, grafismos vetoriais e moldura de celular. |
 
-Todos os modos passam pelo `motor_hibrido_n1.py`. O envio HTTP usa o mesmo roteador executado pelo terminal. Há também rotas CLI de cortes e legendas independentes:
+Todos os modos passam pelo `motor_hibrido_n1.py`. Selecionar uma referência ativa automaticamente **Editar com referência**. É possível enviar até 30 vídeos brutos e 10 referências por lote. Os arquivos são processados em sequência; se um falhar, os seguintes continuam e cada resultado tem seu próprio download. O envio HTTP usa o mesmo roteador executado pelo terminal. Há também rotas CLI de cortes e legendas independentes:
 
 ```powershell
 python ponte-windows/motor_hibrido_n1.py edicao --engine basic --video entrada.mp4 --saida saida_nova.mp4
 python ponte-windows/motor_hibrido_n1.py edicao --engine custom --instructions premium --video entrada.mp4 --saida saida_nova.mp4
 python ponte-windows/motor_hibrido_n1.py edicao --engine remotion --video entrada.mp4 --saida saida_nova.mp4
+python ponte-windows/motor_hibrido_n1.py edicao --engine reference --reference exemplo.mp4 --video entrada.mp4 --saida referencia_nova.mp4
+python ponte-windows/motor_hibrido_n1.py edicao --engine professional --reference exemplo.mp4 --video entrada.mp4 --saida profissional_novo.mp4
 python ponte-windows/motor_hibrido_n1.py cortes --video entrada.mp4 --saida cortes_novos.mp4
 python ponte-windows/motor_hibrido_n1.py legendas --video entrada.mp4 --saida legendado_novo.mp4
 ```
 
-Os arquivos de saída devem ser novos. O arquivo original é preservado. Os módulos históricos e os protótipos da Central, REMAKER e HyperFrames continuam no projeto; não substituem os três motores web da tabela.
+Os arquivos de saída devem ser novos. O arquivo original é preservado. O modo com referência integra o REMAKER existente, com transcrição automática. A Central e os protótipos HyperFrames continuam preservados.
+
+Para a montagem profissional, selecione a referência e escolha **Profissional em camadas**. Esse modelo mantém a duração completa e uma só faixa de voz. A geometria das janelas e os desenhos são definidos no modelo; a referência ajusta a cor de destaque e o ciclo visual. Não é uma reconstrução automática de qualquer efeito ou objeto 3D. Consulte `MODELO_PROFISSIONAL_N1.md` para prévia, estrutura e manutenção.
 
 ## Instruções e referências
 
-No modo cinematográfico, separe os comandos por vírgulas. Exemplo: `premium, zoom, legendas por frases`. Os modos básico e Remotion mantêm seus próprios motores mesmo quando há instruções salvas no campo.
+No modo cinematográfico, separe os comandos por vírgulas. Exemplo: `premium, zoom, legendas por frases`. O modo com referência aceita os mesmos comandos como ajustes opcionais. Os modos básico e Remotion mantêm seus próprios motores mesmo quando há instruções salvas no campo. Referências selecionadas precisam ser aplicadas no modo correspondente ou removidas; não são ignoradas silenciosamente.
 
 Estilos: `cinematografico`, `educativo`, `premium`. Ajustes: `cinema`, `laranja`, `zoom`, `legendas por frases`, `audio profissional`, `motion graphics`, `titulos animados`, `transicoes`. Acentos são aceitos. Sem instruções, aplica-se o estilo cinematográfico. São regras locais; não há interpretação livre por IA.
 
 Trilha sonora, efeitos sonoros, B-roll e tela dividida ainda não estão integrados ao V14. A ponte rejeita esses pedidos antes de receber o vídeo.
 
-A galeria de referências em IndexedDB foi preservada, com importação de MP4, objetivos, filtros e seleção para consulta. A referência pode ser assistida ao lado do vídeo bruto; ela não é aplicada automaticamente pelos três motores web. Os dados que já estavam salvos no site publicado continuam naquela origem; a interface local possui seu próprio armazenamento no navegador.
+A galeria de referências em IndexedDB foi preservada, com importação de MP4, objetivos, filtros e seleção para consulta. A primeira referência define a paleta de destaque e fundo. Ritmo, contraste, saturação e movimento usam as medidas agregadas do conjunto. A detecção de mais de um rosto pode selecionar uma composição com painel de texto e vídeo. A análise é heurística: não copia cenários, pessoas, falas, 3D ou B-roll da referência. O áudio e a duração do bruto são preservados neste modo. Os dados que já estavam salvos no site publicado continuam naquela origem; a interface local possui seu próprio armazenamento no navegador.
+
+A seção **Reels** também mostra os MP4 existentes em `Downloads/videos de referencias` e `Downloads/ESTILO_N1_Referencias`, incluindo subpastas. As categorias já presentes nas pastas são respeitadas; arquivos sem categoria aparecem em Outras referências de Reels. Cópias idênticas são unificadas por SHA-256. Os originais são lidos sem mover ou alterar arquivos e não são enviados ao GitHub. Cada cartão permite assistir e adicionar o vídeo à seleção da edição. Use **Atualizar referências do computador** após acrescentar arquivos nessas pastas. As importações já salvas em IndexedDB continuam disponíveis. A ponte fornece a lista e os vídeos por identificadores; não aceita caminhos arbitrários. A reprodução usa HTTP Range para permitir avançar e retroceder.
+
+Os 22 vídeos desta instalação receberam títulos e categorias sugeridas após inspeção dos quadros, preenchendo Alcance / viral, Autoridade, Engajamento e Vendas. O catálogo editorial fica em `ponte-windows/catalogo_reels_n1.json`, sem incorporar os arquivos de vídeo. A categoria explícita da pasta tem prioridade. Em **Categoria deste Reel**, cada vídeo pode ser reclassificado pelo usuário; a escolha fica salva neste navegador e prevalece na galeria. A categoria indica uma organização editorial, sem prometer resultados de audiência. Na página publicada, a Ponte N1 atualizada precisa estar aberta para acessar os vídeos locais.
 
 ## Resultados e reconexão
 
 MP4 de entrada: até 250 MB. O resultado pode ser assistido e baixado pelo editor. Remover da visualização exige confirmação e preserva o arquivo no computador.
 
-Vídeos, logs e estado da última edição ficam em `Downloads/ESTILO_N1_Editados`. A recuperação funciona após reabrir a página e após reiniciar a ponte. Uma edição interrompida pelo encerramento da ponte é indicada como interrompida e pode ser reenviada; não há retomada de renderização parcial.
+Vídeos, logs, perfis das referências e estado da última edição ficam em `Downloads/ESTILO_N1_Editados`. Cada MP4 do modo com referência possui um relatório JSON com as medidas utilizadas. Os uploads recebem identificadores aleatórios, são verificados por FFprobe e os temporários aceitos no lote são removidos ao concluir. Os arquivos originais selecionados não são modificados. A recuperação funciona após reabrir a página e após reiniciar a ponte, incluindo os itens já concluídos de um lote. Itens que estavam pendentes são identificados como interrompidos. Uma edição interrompida pelo encerramento da ponte é indicada como interrompida e pode ser reenviada; não há retomada de renderização parcial.
 
 Uma resposta de upload perdida não libera imediatamente outro envio. O editor consulta a ponte e bloqueia duplicação enquanto houver um trabalho em execução.
 
@@ -84,14 +94,15 @@ Com a ponte atualizada aberta na porta 8877 e um MP4 de teste com fala:
 
 ```powershell
 python tests/render_real_n1.py caminho/entrada_fala.mp4 --url http://127.0.0.1:8877
-node tests/browser_n1.cjs http://127.0.0.1:8877/
+node tests/browser_n1.cjs http://127.0.0.1:8877/ caminho/entrada_fala.mp4
+python tests/render_reference_real.py --url http://127.0.0.1:8877 --video bruto1.mp4 --video bruto2.mp4 --reference exemplo.mp4
 ```
 
-O teste de navegador usa o Chrome e as bibliotecas do Remotion já instalados. A variável `REMOTION_BROWSER_EXECUTABLE` permite indicar outro Chrome/Edge. O teste real verifica os três motores pela API, reenvio concorrente, resolução, duração, áudio, formato de cor, decodificação e integridade do original. O smoke test curto simula a transcrição; o teste real não simula os motores.
+O teste de navegador usa o Chrome e as bibliotecas do Remotion já instalados. A bateria inclui seleção múltipla, envio de duas referências para dois vídeos, exibição da análise e download individual após falha parcial. A variável `REMOTION_BROWSER_EXECUTABLE` permite indicar outro Chrome/Edge. O teste real verifica os três motores pela API, reenvio concorrente, resolução, duração, áudio, formato de cor, decodificação e integridade do original. O smoke test curto simula a transcrição; o teste real não simula os motores.
 
 `N1_DATA_DIR` permite isolar os dados da ponte durante testes. `HF_HUB_OFFLINE=1` limita o Whisper aos modelos em cache. `N1_WHISPER_MODEL` permite escolher explicitamente outro modelo durante diagnóstico.
 
-Evidências desta auditoria: `.artifacts/validacao_n1/`. Backups das duas pastas e diferenças do Git: `.backups/20261206_020206/`. Essas pastas e os módulos instalados estão excluídos do Git. Consulte `AUDITORIA_N1.md` para resultados e limitações.
+Evidências desta auditoria: `.artifacts/validacao_n1/`. Backups das duas pastas e diferenças do Git: `.backups/20261206_020206/`. Essas pastas e os módulos instalados estão excluídos do Git. Consulte `AUDITORIA_N1.md` para a auditoria anterior e `REFERENCIAS_N1.md` para a integração de referências e lotes.
 
 ## Publicação
 

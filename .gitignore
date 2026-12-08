@@ -3,3 +3,6 @@ __pycache__/
 .backups/
 .artifacts/
 node_modules/
+
+ponte-windows/remotion/public/input.mp4
+ponte-windows/remotion/public/local/

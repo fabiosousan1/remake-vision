@@ -3,16 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "render": "node render.mjs"
+    "render": "node render.mjs",
+    "studio": "remotion studio src/index.jsx"
   },
   "dependencies": {
     "remotion": "4.0.548",
     "@remotion/bundler": "4.0.548",
     "@remotion/renderer": "4.0.548",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "@remotion/fonts": "4.0.548",
+    "@remotion/media": "4.0.548"
   },
   "overrides": {
     "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.548"
   }
 }

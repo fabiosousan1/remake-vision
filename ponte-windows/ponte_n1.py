@@ -2,7 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-import json, subprocess, threading, webbrowser, shutil, re, os, sys, time
+import json, subprocess, threading, webbrowser, shutil, re, os, sys, time, copy
 import importlib.util
 from instrucoes_n1 import validate, PRESETS
 
@@ -12,6 +12,8 @@ ORIGIN="https://fabiosousan1.github.io"
 DATA_DIR=Path(os.environ['N1_DATA_DIR']).resolve() if os.environ.get('N1_DATA_DIR') else Path.home()/"Downloads"
 FOLDER=DATA_DIR/"ESTILO_N1_Referencias"
 FOLDER.mkdir(parents=True,exist_ok=True)
+from biblioteca_reels_n1 import ReferenceLibrary,stream_video
+reference_library=ReferenceLibrary([FOLDER,DATA_DIR/'videos de referencias'])
 lock=threading.Lock()
 state={"running":False,"done":0,"total":0,"errors":[],"current":"","finished":False}
 PIN=re.compile(r"^/pin/(\d+)/?$")
@@ -92,6 +94,9 @@ EDIT_FOLDER.mkdir(parents=True,exist_ok=True)
 edit_state={"running":False,"finished":False,"error":"","output":"","clips":0}
 edit_lock=threading.Lock()
 EDIT_STATE_FILE=EDIT_FOLDER/'edit-state.json'
+from arquivos_edicao_n1 import AssetStore,validate_batch
+asset_store=AssetStore(EDIT_FOLDER/'uploads')
+active_asset_ids=set()
 
 def save_edit_state():
     temporary=EDIT_STATE_FILE.with_suffix('.tmp')
@@ -102,6 +107,20 @@ def restore_edit_state():
     try:
         saved=json.loads(EDIT_STATE_FILE.read_text(encoding='utf-8'))
         if not isinstance(saved,dict): return
+        items=[]
+        for item in saved.get('items',[]):
+            if not isinstance(item,dict):continue
+            path=Path(item.get('output') or EDIT_FOLDER)
+            valid=path.is_file() and path.resolve().parent==EDIT_FOLDER.resolve() and path.suffix.lower()=='.mp4'
+            items.append({**item,'output':str(path) if valid else '',
+                          'status':'completed' if valid else 'error',
+                          'error':item.get('error') or ('' if valid else 'Edição interrompida. Envie este vídeo novamente.')})
+        if items:
+            outputs=[item['output'] for item in items if item['status']=='completed']
+            edit_state.update(running=False,finished=True,output=outputs[-1] if outputs else '',error='' if outputs else 'Nenhum vídeo do lote foi concluído.',
+                              items=items,total=len(items),completed=len(outputs),job_id=saved.get('job_id',''),
+                              reference_profile=saved.get('reference_profile'),reference_count=saved.get('reference_count',0))
+            return
         output=Path(saved.get('output') or EDIT_FOLDER)
         if saved.get('running'):
             edit_state.update(running=False,finished=True,error='A ponte foi encerrada durante a edição. Selecione o vídeo para tentar novamente.',output='')
@@ -126,21 +145,74 @@ def edit_capabilities():
         remotion_ready=bool(shutil.which('node') and remotion_version==expected and tuple(map(int,remotion_version.split('.'))) >= (4,0,410))
     except (OSError,ValueError,KeyError,TypeError):
         remotion_ready=False
+    professional_missing=custom_missing+([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])
+    for resource in ('node_modules/@remotion/fonts/package.json','node_modules/@remotion/media/package.json','public/fonts/Montserrat.ttf','templates/comparacao-profissional.json'):
+        if not (root/'remotion'/resource).is_file():professional_missing.append(resource)
     return {'api_version':2,'basic': not missing, 'remotion': not missing and remotion_ready,
-            'custom': not custom_missing, 'presets': list(PRESETS),'remotion_version':remotion_version,
+            'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
+            'presets': list(PRESETS),'remotion_version':remotion_version,
             'missing': {'basic': missing, 'custom': custom_missing,
-                        'remotion': missing + ([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])}}
+                        'reference':custom_missing,'professional':professional_missing,'remotion': missing + ([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])}}
+
+def render_edit(source,target,engine,instructions,references=(),profile=None):
+    log=target.with_suffix('.log');root=Path(__file__).resolve().parent
+    command=[sys.executable,str(root/'motor_hibrido_n1.py'),'edicao','--engine',engine,'--video',str(source),'--saida',str(target),'--instructions',instructions]
+    for reference in references:command.extend(['--reference',str(reference)])
+    if profile:command.extend(['--reference-profile',str(profile)])
+    try:
+        with log.open('w',encoding='utf-8') as output_log:
+            subprocess.run(command,stdout=output_log,stderr=subprocess.STDOUT,check=True,timeout=7200,
+                           env={**os.environ,'PYTHONUTF8':'1','PYTHONIOENCODING':'utf-8'})
+        subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(target),'-f','null','-'],check=True,timeout=7200)
+        if not target.is_file() or not target.stat().st_size:raise RuntimeError('MP4 ausente')
+    except subprocess.CalledProcessError as exc:
+        lines=log.read_text(encoding='utf-8',errors='replace').splitlines() if log.is_file() else []
+        detail=next((line for line in reversed(lines) if line.strip()),str(exc))[-600:]
+        raise RuntimeError(detail) from exc
+    return log
+
+def batch_worker(batch):
+    assets=batch['videos']+batch['references'];profile_path=None
+    try:
+        if batch['references']:
+            from estilo_referencia_n1 import analyze_references
+            profile=analyze_references([asset['path'] for asset in batch['references']])
+            for measured,asset in zip(profile['referencias'],batch['references']):measured['arquivo']=asset['name']
+            profile_path=EDIT_FOLDER/('perfil_'+str(time.time_ns())+'.json')
+            profile_path.write_text(json.dumps(profile,ensure_ascii=False,indent=2),encoding='utf-8')
+            with edit_lock:
+                edit_state.update(reference_profile=profile,stage='editando');save_edit_state()
+        for index,asset in enumerate(batch['videos']):
+            target=EDIT_FOLDER/('editado_'+str(time.time_ns())+'.mp4')
+            with edit_lock:
+                edit_state['items'][index]['status']='running';edit_state['current']=index+1;save_edit_state()
+            try:
+                log=render_edit(asset['path'],target,batch['engine'],batch['instructions'],[r['path'] for r in batch['references']],profile_path)
+                with edit_lock:
+                    edit_state['items'][index].update(status='completed',output=str(target),log=str(log),error='')
+                    edit_state['completed']+=1;edit_state['output']=str(target);save_edit_state()
+            except Exception as exc:
+                with edit_lock:
+                    edit_state['items'][index].update(status='error',error=str(exc),log=str(target.with_suffix('.log')));save_edit_state()
+        with edit_lock:
+            edit_state.update(running=False,finished=True,stage='concluido',error='' if edit_state['completed'] else 'Nenhum vídeo foi concluído. Confira os erros do lote.')
+            save_edit_state()
+    except Exception as exc:
+        with edit_lock:
+            for item in edit_state.get('items',[]):
+                if item['status'] in ('queued','running'):item.update(status='error',error=str(exc))
+            edit_state.update(running=False,finished=True,error=str(exc),stage='erro');save_edit_state()
+    finally:
+        with edit_lock:
+            for asset in assets:
+                active_asset_ids.discard(asset['id'])
+                try:asset_store.remove(asset['id'])
+                except OSError:pass
 def edit_worker(source, engine="basic", instructions=""):
     target=EDIT_FOLDER/("editado_"+str(time.time_ns())+".mp4")
     log=target.with_suffix('.log')
     try:
-        root=Path(__file__).resolve().parent
-        with log.open('w',encoding='utf-8') as output_log:
-            command=[sys.executable,str(root/'motor_hibrido_n1.py'),'edicao','--engine',engine,'--video',str(source),'--saida',str(target),'--instructions',instructions]
-            subprocess.run(command,stdout=output_log,stderr=subprocess.STDOUT,check=True,timeout=7200,
-                           env={**os.environ,'PYTHONUTF8':'1','PYTHONIOENCODING':'utf-8'})
-        subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(target),'-f','null','-'],check=True,timeout=7200)
-        if not target.is_file() or not target.stat().st_size: raise RuntimeError('MP4 ausente')
+        render_edit(source,target,engine,instructions)
         with edit_lock:
             edit_state.update(running=False,finished=True,error='',output=str(target),clips=0,log=str(log))
             save_edit_state()
@@ -170,16 +242,34 @@ class EditorHandler(Handler):
             self.end_headers();self.wfile.write(content);return
         if pathname=='/favicon.ico':
             self.send_response(204);self.end_headers();return
+        if pathname=='/reference-library':
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            return self.reply(200,{'videos':reference_library.public()})
+        if pathname.startswith('/reference-library/'):
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            token=pathname.removeprefix('/reference-library/').removesuffix('.mp4')
+            path=reference_library.find(token)
+            if not path:return self.reply(404,{'error':'Referência não encontrada'})
+            return stream_video(self,path)
         if self.path=="/edit-capabilities":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
             return self.reply(200,edit_capabilities())
         if self.path=="/edit-status":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
-            with edit_lock: snapshot=dict(edit_state)
+            with edit_lock: snapshot=copy.deepcopy(edit_state)
             return self.reply(200,{"ok":True,**snapshot})
-        if self.path=="/edit-result":
+        if pathname=="/edit-result":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
-            with edit_lock: path=Path(edit_state["output"]) if edit_state["output"] else None
+            from urllib.parse import parse_qs
+            query=parse_qs(urlparse(self.path).query)
+            with edit_lock:
+                if 'item' in query:
+                    try:
+                        index=int(query['item'][0]);items=edit_state.get('items',[])
+                        if not 0<=index<len(items) or items[index]['status']!='completed':raise ValueError()
+                        path=Path(items[index]['output'])
+                    except (ValueError,IndexError,KeyError):return self.reply(404,{'error':'Vídeo do lote indisponível'})
+                else:path=Path(edit_state["output"]) if edit_state["output"] else None
             if not path or not path.is_file():return self.reply(404,{"error":"Vídeo ainda não disponível"})
             self.send_response(200);self.headers_cors()
             self.send_header("Content-Type","video/mp4")
@@ -191,6 +281,45 @@ class EditorHandler(Handler):
             return
         return super().do_GET()
     def do_POST(self):
+        pathname=urlparse(self.path).path
+        if pathname in ('/edit-assets','/edit-batch','/edit-assets/discard'):
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                self.connection.settimeout(60)
+                if pathname=='/edit-assets':
+                    if self.headers.get('Content-Type','').split(';')[0]!='video/mp4':return self.reply(415,{'error':'Envie um vídeo MP4'})
+                    if not 0<length<=250*1024*1024:return self.reply(413,{'error':'Cada MP4 deve ter até 250 MB'})
+                    from urllib.parse import parse_qs,unquote
+                    role=parse_qs(urlparse(self.path).query).get('role',['video'])[0]
+                    asset=asset_store.receive(self.rfile,length,role,unquote(self.headers.get('X-Video-Name','')))
+                    return self.reply(201,asset)
+                if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
+                if not 0<length<=64000:return self.reply(413,{'error':'Pedido de lote muito grande'})
+                payload=json.loads(self.rfile.read(length))
+                if pathname=='/edit-assets/discard':
+                    ids=payload.get('ids',[]) if isinstance(payload,dict) else []
+                    if not isinstance(ids,list) or len(ids)>40:raise ValueError('Lista de uploads inválida')
+                    with edit_lock:
+                        for token in ids:
+                            if token not in active_asset_ids:asset_store.remove(token)
+                    return self.reply(200,{'ok':True})
+                batch=validate_batch(payload,asset_store)
+                capabilities=edit_capabilities()
+                if not capabilities.get(batch['engine']):return self.reply(503,{'error':'Modo indisponível. Atualize as dependências da ponte.'})
+                with edit_lock:
+                    if edit_state['running']:return self.reply(409,{'error':'Já existe uma edição em andamento'})
+                    if any(asset['id'] in active_asset_ids for asset in batch['videos']+batch['references']):return self.reply(409,{'error':'Uploads ainda estão em uso. Aguarde a conclusão.'})
+                    batch=validate_batch(payload,asset_store)
+                    active_asset_ids.update(asset['id'] for asset in batch['videos']+batch['references'])
+                    edit_state.update(running=True,finished=False,error='',output='',job_id=str(time.time_ns()),engine=batch['engine'],
+                                      total=len(batch['videos']),completed=0,reference_count=len(batch['references']),reference_profile=None,
+                                      stage='analisando_referencias' if batch['references'] else 'editando',current=0,
+                                      items=[{'name':asset['name'],'status':'queued','output':'','error':''} for asset in batch['videos']])
+                    save_edit_state()
+                threading.Thread(target=batch_worker,args=(batch,),daemon=True).start()
+                return self.reply(202,{'ok':True,'message':'Lote iniciado','total':len(batch['videos'])})
+            except (ValueError,TypeError,OSError) as exc:return self.reply(422,{'error':str(exc)})
         if self.path=="/drive-save":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
             from urllib.parse import unquote, parse_qs
@@ -242,7 +371,7 @@ class EditorHandler(Handler):
         if length<1 or length>250*1024*1024:return self.reply(413,{"error":"Máximo de 250 MB"})
         with edit_lock:
             if edit_state["running"]:return self.reply(409,{"error":"Já existe uma edição em andamento"})
-            edit_state.update(running=True,finished=False,error="",output="",clips=0,engine=engine,job_id=str(time.time_ns()),log='')
+            edit_state.update(running=True,finished=False,error="",output="",clips=0,engine=engine,job_id=str(time.time_ns()),log='',items=[],reference_profile=None)
             save_edit_state()
         source=EDIT_FOLDER/("entrada_"+str(time.time_ns())+".mp4")
         try:

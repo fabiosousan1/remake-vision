@@ -1,0 +1,18 @@
+{
+  "id": "comparacao-profissional-n1",
+  "version": 1,
+  "compositionId": "N1Professional",
+  "title": "Sua edição",
+  "brand": "REMAKE VISION",
+  "fontFamily": "N1Montserrat",
+  "accent": "#D4E900",
+  "cycleSeconds": 26.4,
+  "zoomStrength": 0.025,
+  "graphics": true,
+  "layout": {
+    "hero": {"x": 477, "y": 337, "width": 560, "height": 1000, "radius": 36},
+    "raw": {"x": 94, "y": 852, "width": 380, "height": 680, "radius": 0},
+    "captions": {"left": 86, "right": 62, "top": 1352}
+  },
+  "description": "Comparação em camadas: brilho amarelo, grade, janela principal arredondada, bruto sincronizado, legendas e grafismos originais."
+}
