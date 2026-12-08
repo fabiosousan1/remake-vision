@@ -15,6 +15,7 @@ def main():
     parser.add_argument('--video',action='append',type=Path,required=True)
     parser.add_argument('--reference',action='append',type=Path,required=True)
     parser.add_argument('--engine',choices=['reference','professional'],default='reference')
+    parser.add_argument('--instructions',default='')
     parser.add_argument('--output',type=Path,default=Path('.artifacts/referencias'))
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     def request(route,body=None,headers=None):
@@ -28,7 +29,7 @@ def main():
         print('ENVIADO '+role+' '+path.name,flush=True);return asset['id']
     refs=[upload(path,'reference') for path in args.reference]
     videos=[upload(path,'video') for path in args.video]
-    request('/edit-batch',json.dumps({'videos':videos,'references':refs,'engine':args.engine,'instructions':''}).encode(),{'Content-Type':'application/json'})
+    request('/edit-batch',json.dumps({'videos':videos,'references':refs,'engine':args.engine,'instructions':args.instructions}).encode(),{'Content-Type':'application/json'})
     started=time.monotonic();previous=None
     while True:
         state=request('/edit-status')
@@ -62,7 +63,7 @@ def main():
         results.append({'name':item['name'],'path':str(target.resolve()),'duration':metadata['format']['duration'],
                         'bytes':target.stat().st_size,'captions':report.get('legendas'),'report':report})
     for name,digest in originals.items():assert hashlib.sha256(Path(name).read_bytes()).hexdigest()==digest
-    result={'ok':True,'seconds':round(time.monotonic()-started,1),'videos':results,'source_hashes':originals,'job_id':state['job_id']}
+    result={'ok':True,'seconds':round(time.monotonic()-started,1),'videos':results,'source_hashes':originals,'job_id':state['job_id'],'instruction_plan':state.get('instruction_plan')}
     (args.output/'render-reference-results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
     print('LOTE REAL APROVADO '+str(len(results))+' vídeos; originais preservados.',flush=True)
 

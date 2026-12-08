@@ -1,5 +1,25 @@
 # HANDOFF N1 — registro de colaboração
 
+## Correção do comando recusado no editor — 2026-12-08 — Codex / ChatGPT
+
+- Evidência do usuário: site recusava “Analise todos os vídeos de referência fornecidos e identifique os padrões de cortes” como comando desconhecido ao carregar o estilo teste 02.
+- Corrigido: plano explícito em `instrucoes_n1.prepare` e `/edit-plan`, com reconhecimento limitado da intenção de analisar referências, conversão para ajustes suportados, preservação do pedido original e avisos de alcance real. Negativas como sem zoom são respeitadas. Recursos indisponíveis continuam recusados. Comandos de pesquisa têm mensagem direcionada e botão de transferência para Captação.
+- Fila de edição normaliza o pedido também no servidor, atendendo a interface anterior; entradas CLI de referência/profissional usam o mesmo preparo. Plano exibido antes do upload, com receita explícita e ressalva de que não há cópia integral de cortes/efeitos ou interpretação livre por IA.
+- Testes: 43 Python, 25 Node; navegador com estilo teste 02 contendo o pedido original, plano real da API e envio de comandos traduzidos; transferência para análise aprovada. Render real de 3 s pela API com o mesmo texto: H.264 1080×1920, download/decodificação e hashes preservados. Treze grupos existentes em Chrome aprovados.
+- Evidências privadas: `.artifacts/plano-editor/`. Backup anterior: `.backups/comando_editor_20261208_035143/`.
+- A tentativa anterior de publicar a integração de plataformas não foi executada porque a revisão automática atingiu o limite de uso. Após a janela de renovação, a revisão voltou a aceitar operações; concluir a publicação conjunta das melhorias e desta correção, já autorizadas no fluxo atual.
+
+## Plataformas, busca e comando de análise — 2026-12-07 — Codex / ChatGPT
+
+- Solicitação: atualizar ferramentas/comandos para Instagram, TikTok, Pinterest e YouTube, codificar cada link e analisar objetivos de alcance, engajamento, autoridade e vendas, incluindo Stories e carrosséis. O usuário pediu busca de novas referências e escolheu os três temas sugeridos: marketing/IA, edição/conteúdo e cursos/mentorias.
+- Implementado: URLs individuais canônicas e códigos por plataforma, deduplicação por código, cadastro em lote, formato/objetivo por link, filtros, backup compatível, importação multiplataforma do Google Docs, comandos por link/lote/descoberta e arquivo TXT base. Busca nativa codificada nas quatro plataformas, busca automática pública no YouTube (três temas), seleção pesquisada de dez candidatos com métricas datadas e viralidade não verificada.
+- Fila `/reference-jobs` independente da edição, com resultados por link e recuperação do estado. Extratores existentes reaproveitados, sem login/cookies, sem instalar dependências. Análise técnica visual, transcrição com idioma automático, abertura/fechamento falados, candidatos de CTA e métricas somente quando presentes. Imagens conservam ordem/dimensões/cores, com leitura semântica indicada como não realizada. Stories/carrosséis deixaram o marcador vazio e exibem os links organizados por objetivo.
+- Terminal: `referencias_sociais_n1.py`, integração com `motor_hibrido_n1.py referencias`, busca pública e análise de arquivos locais autorizados. Analisador local anterior ampliado para todas as pastas de referências, preservando os motores de edição.
+- Testes reais: Pin 1007961960381619763 (42 s, fala em inglês) e YouTube avocYV7rYlg (51 s, fala em português), com mídias e relatórios privados em `.artifacts/plataformas/`. Nove candidatos encontrados em buscas reais dos três temas; o décimo tem análise real. Login em Instagram/TikTok não foi usado; acesso privado não foi validado. Não alegar análise universal de todos os vídeos nem viralidade comprovada.
+- Backup: `.backups/plataformas_20261207_224447/`. Detalhes e limites: `PLATAFORMAS_N1.md`. Concluir a validação local/publicação e registrar evidências em `.artifacts/plataformas/`.
+- Validação: 40 testes Python, 23 Node, 13 grupos Chrome existentes e nova bateria de navegador com sete links canônicos, rastreamento repetido unificado, cadastro em lote, Stories/carrosséis por objetivo, comandos, três temas, quatro URLs de busca, seleção pesquisada, falhas de login visíveis e persistência. Regressão de duplicatas da galeria aprovada na ponte principal. Os candidatos são exibidos por visualizações quando informadas, sem declarar viralidade.
+- A fila real da API na ponte principal concluiu duas análises (Pinterest e YouTube), com os dois relatórios disponíveis na interface e em `.artifacts/plataformas/api-real.json`. Dados locais da edição anterior preservados; a nova mídia captada é acrescentada ao catálogo com hash, formato e objetivo do relatório.
+
 ## Remoção de Reels repetidos — 2026-12-07 — Codex / ChatGPT
 
 - Solicitação: retirar vídeos repetidos da galeria já publicada. Continuação da atualização do site autorizada nesta conversa.

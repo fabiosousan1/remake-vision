@@ -14,6 +14,8 @@ FOLDER=DATA_DIR/"ESTILO_N1_Referencias"
 FOLDER.mkdir(parents=True,exist_ok=True)
 from biblioteca_reels_n1 import ReferenceLibrary,stream_video
 reference_library=ReferenceLibrary([FOLDER,DATA_DIR/'videos de referencias'])
+from tarefas_sociais_n1 import SocialJobs
+social_jobs=SocialJobs(FOLDER/'AnalisesSociais')
 lock=threading.Lock()
 state={"running":False,"done":0,"total":0,"errors":[],"current":"","finished":False}
 PIN=re.compile(r"^/pin/(\d+)/?$")
@@ -148,7 +150,7 @@ def edit_capabilities():
     professional_missing=custom_missing+([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])
     for resource in ('node_modules/@remotion/fonts/package.json','node_modules/@remotion/media/package.json','public/fonts/Montserrat.ttf','templates/comparacao-profissional.json'):
         if not (root/'remotion'/resource).is_file():professional_missing.append(resource)
-    return {'api_version':2,'basic': not missing, 'remotion': not missing and remotion_ready,
+    return {'api_version':2,'instruction_plan':True,'basic': not missing, 'remotion': not missing and remotion_ready,
             'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
             'presets': list(PRESETS),'remotion_version':remotion_version,
             'missing': {'basic': missing, 'custom': custom_missing,
@@ -230,14 +232,14 @@ def edit_worker(source, engine="basic", instructions=""):
 
 class EditorHandler(Handler):
     def do_GET(self):
-        static={'/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html'}
+        static={'/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html','/plataformas-n1.js':'plataformas-n1.js','/biblioteca-links-n1.js':'biblioteca-links-n1.js','/captacao-n1.js':'captacao-n1.js','/referencias-pesquisadas-n1.json':'referencias-pesquisadas-n1.json','/COMANDO_REFERENCIAS_N1.txt':'COMANDO_REFERENCIAS_N1.txt'}
         pathname=urlparse(self.path).path
         if pathname in static:
             path=Path(__file__).resolve().parent.parent/static[pathname]
             if not path.is_file(): return self.reply(404,{'error':'Interface ausente'})
             content=path.read_bytes()
             self.send_response(200)
-            self.send_header('Content-Type','application/javascript; charset=utf-8' if path.suffix=='.js' else 'text/html; charset=utf-8')
+            self.send_header('Content-Type',{'.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.txt':'text/plain; charset=utf-8'}.get(path.suffix,'text/html; charset=utf-8'))
             self.send_header('Content-Length',str(len(content)));self.send_header('Cache-Control','no-store')
             self.end_headers();self.wfile.write(content);return
         if pathname=='/favicon.ico':
@@ -245,6 +247,9 @@ class EditorHandler(Handler):
         if pathname=='/reference-library':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
             return self.reply(200,{'videos':reference_library.public(),'duplicates':reference_library.duplicates()})
+        if pathname=='/reference-jobs':
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            return self.reply(200,social_jobs.snapshot())
         if pathname.startswith('/reference-library/'):
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
             token=pathname.removeprefix('/reference-library/').removesuffix('.mp4')
@@ -282,6 +287,27 @@ class EditorHandler(Handler):
         return super().do_GET()
     def do_POST(self):
         pathname=urlparse(self.path).path
+        if pathname=='/edit-plan':
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=12000:return self.reply(413,{'error':'Pedido de plano muito grande'})
+                payload=json.loads(self.rfile.read(length))
+                if not isinstance(payload,dict):raise ValueError('Plano inválido.')
+                from instrucoes_n1 import prepare
+                return self.reply(200,prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0)))
+            except (ValueError,TypeError) as error:return self.reply(422,{'error':str(error)})
+        if pathname=='/reference-jobs':
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=64000:return self.reply(413,{'error':'Envie até 30 links por lote'})
+                job_id=social_jobs.start(json.loads(self.rfile.read(length)))
+                return self.reply(202,{'ok':True,'job_id':job_id})
+            except RuntimeError as error:return self.reply(409,{'error':str(error)})
+            except (ValueError,TypeError) as error:return self.reply(400,{'error':str(error)})
         if pathname in ('/edit-assets','/edit-batch','/edit-assets/discard'):
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
             try:
@@ -313,6 +339,7 @@ class EditorHandler(Handler):
                     batch=validate_batch(payload,asset_store)
                     active_asset_ids.update(asset['id'] for asset in batch['videos']+batch['references'])
                     edit_state.update(running=True,finished=False,error='',output='',job_id=str(time.time_ns()),engine=batch['engine'],
+                                      instruction_plan=batch['instruction_plan'],
                                       total=len(batch['videos']),completed=0,reference_count=len(batch['references']),reference_profile=None,
                                       stage='analisando_referencias' if batch['references'] else 'editando',current=0,
                                       items=[{'name':asset['name'],'status':'queued','output':'','error':''} for asset in batch['videos']])

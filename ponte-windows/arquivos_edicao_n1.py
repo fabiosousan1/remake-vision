@@ -63,12 +63,11 @@ def validate_batch(payload,store):
     if len(set(videos))!=len(videos) or len(set(references))!=len(references):raise ValueError('O lote contém uploads duplicados.')
     engine=payload.get('engine','reference')
     if engine not in ('reference','professional','basic','custom','remotion'):raise ValueError('Modo de edição inválido.')
+    instructions=payload.get('instructions','')
+    from instrucoes_n1 import prepare
+    plan=prepare(instructions,engine,len(references));engine=plan['engine'];instructions=plan['instructions']
     if engine in ('reference','professional') and not references:raise ValueError('Selecione uma referência para este modo.')
     if engine not in ('reference','professional') and references:raise ValueError('Use o modo Editar com referência ou Profissional em camadas para aplicar os vídeos de referência.')
-    instructions=payload.get('instructions','')
-    from instrucoes_n1 import validate
-    if engine in ('reference','professional','custom'):validate(instructions)
-    elif instructions:raise ValueError('As instruções são aplicadas nos modos personalizado e com referência.')
-    return {'engine':engine,'instructions':instructions,
+    return {'engine':engine,'instructions':instructions,'instruction_plan':plan,
             'videos':[store.get(token,'video') for token in videos],
             'references':[store.get(token,'reference') for token in references]}

@@ -97,11 +97,28 @@ function cardFor(row){
   button.textContent='Adicionar referência';button.dataset.reference='true';button.onclick=()=>selectReference(row,button);
   card.append(video,title,label,category,button);return card;
 }
+function renderSocialLinks(root,format){
+  const links=typeof items==='undefined'?[]:items.filter(row=>row.format===format&&!localRows.some(local=>local.format===format&&local.source_url===row.url));
+  if(!links.length){const note=document.createElement('p');note.className='muted';note.textContent='Salve links de '+format+' na aba Captação de referências. Selecione o formato e o objetivo para organizá-los aqui.';root.append(note);return;}
+  for(const goal of goals.filter(value=>value!=='Geral')){
+    const group=links.filter(row=>row.goal===goal);if(!group.length)continue;
+    const heading=document.createElement('h3');heading.textContent=format+' para '+goal.toLowerCase();root.append(heading);
+    const cards=document.createElement('div');cards.className='cards';
+    for(const row of group){
+      const card=document.createElement('article');card.className='card reference-link-card';
+      const title=document.createElement('strong');title.textContent=row.title||row.code||row.platform;
+      const source=document.createElement('small');source.textContent=row.platform+' · '+goal;
+      const open=document.createElement('a');open.className='open';open.href=row.url;open.target='_blank';open.rel='noopener noreferrer';open.textContent='Abrir '+format+' na plataforma ↗';
+      const command=document.createElement('button');command.type='button';command.className='secondary';command.textContent='Gerar comando de análise';command.onclick=()=>{document.querySelector('[data-view="library"]').click();window.N1Capture?.command([row]);};
+      card.append(title,source,open,command);cards.append(card);
+    }root.append(cards);
+  }
+}
 async function renderExamples(){
   const version=++renderVersion;
   const stored=await storedReferences();
   if(version!==renderVersion)return;
-  const rows=uniqueReferences([...localRows,...stored]);
+  const rows=uniqueReferences([...localRows.filter(row=>!row.format||['Reels','Vídeo'].includes(row.format)),...stored]);
   galleryURLs.forEach(url=>URL.revokeObjectURL(url));galleryURLs=[];
   const root=$('example-gallery');root.replaceChildren();
   if($('example-filter').value==='Reels'){
@@ -122,10 +139,8 @@ async function renderExamples(){
   } else {
     const format=$('example-filter').value;
     const heading=document.createElement('h2');heading.textContent=format;root.append(heading);
-    for(const goal of format==='Carrosséis'?['Engajamento','Autoridade','Salvamento','Compartilhamento','Vendas']:['Compartilhamento','Engajamento','Vendas']){
-      const title=document.createElement('h3');title.textContent=format+' para '+goal.toLowerCase();
-      const note=document.createElement('small');note.textContent='Seção reservada para referências. Importação e edição deste formato em desenvolvimento.';root.append(title,note);
-    }
+    for(const goal of goals){const media=localRows.filter(row=>row.format===format&&row.goal===goal);if(!media.length)continue;const title=document.createElement('h3');title.textContent=format+' para '+goal.toLowerCase();const lane=document.createElement('div');lane.className='reels-lane';media.forEach(row=>lane.append(cardFor(row)));root.append(title,lane);}
+    renderSocialLinks(root,format);
     $('reels-library-status').textContent='';
   }
 }
@@ -154,6 +169,7 @@ $('example-videos').onchange=async()=>{
   } catch(error){feedback('Não foi possível salvar: '+error.message);}
 };
 $('example-filter').onchange=()=>renderExamples().catch(error=>feedback(error.message));
+window.addEventListener('n1-links-change',()=>{if($('example-filter').value!=='Reels')renderExamples().catch(error=>feedback(error.message));});
 renderExamples().catch(error=>feedback(error.message));
 refreshLocal().catch(error=>feedback(error.message));
 })();

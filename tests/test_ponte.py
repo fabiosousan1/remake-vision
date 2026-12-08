@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1] / 'ponte-windows'
 sys.path.insert(0, str(ROOT))
-from instrucoes_n1 import options, validate
+from instrucoes_n1 import options, validate,prepare
 
 
 class InstructionsTests(unittest.TestCase):
@@ -28,6 +28,20 @@ class InstructionsTests(unittest.TestCase):
         for text in ('comando inventado', 'premium, trilha sonora', 'efeitos sonoros', 'b-roll', 'tela dividida', 'x' * 2001):
             with self.subTest(text=text[:40]), self.assertRaises(ValueError):
                 validate(text)
+
+    def test_reference_analysis_intent_becomes_explicit_supported_plan(self):
+        request='Analise todos os vídeos de referência fornecidos e identifique os padrões de cortes, zoom e legendas.'
+        plan=prepare(request,'reference',1)
+        self.assertEqual(plan['request_type'],'reference_intent');self.assertEqual(plan['original_text'],request)
+        self.assertIn('zoom',validate(plan['instructions']));self.assertIn('não copia os cortes',' '.join(plan['warnings']))
+        with self.assertRaisesRegex(ValueError,'Selecione'):prepare(request,'custom',0)
+        self.assertEqual(prepare(request,'custom',2)['engine'],'reference')
+
+    def test_plan_preserves_negations_and_does_not_claim_unsupported_effects(self):
+        plan=prepare('Analise as referências sem zoom, sem transições e sem trilha sonora.','reference',1)
+        self.assertFalse(validate(plan['instructions'])&{'zoom','cinema','transicoes'})
+        with self.assertRaisesRegex(ValueError,'recursos sem integração'):prepare('Analise as referências e adicione efeitos 3D.','reference',1)
+        with self.assertRaisesRegex(ValueError,'Captação'):prepare('COMANDO DE ANÁLISE MAGNÉTICA N1: pesquise https://instagram.com/reel/ABC/','reference',1)
 
 
 class BridgeTests(unittest.TestCase):
@@ -151,6 +165,30 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(first.is_file() and preferred.is_file())
         preferred.unlink()
         self.assertEqual(library.public()[0]['id'],first_hash)
+
+    def test_social_routes_validate_and_report_each_reference(self):
+        from tarefas_sociais_n1 import SocialJobs
+        jobs=SocialJobs(Path(self.temp.name)/'social-api')
+        with patch.object(self.bridge,'social_jobs',jobs),patch('tarefas_sociais_n1.analyze',side_effect=ValueError('Conteúdo com login')):
+            headers={'Content-Type':'application/json'}
+            self.assertEqual(self.request('GET','/reference-jobs',headers={'Origin':'https://example.com'})[0],403)
+            self.assertEqual(self.request('POST','/reference-jobs',json.dumps({'items':[{'url':'https://127.0.0.1/secret'}]}).encode(),headers)[0],400)
+            self.assertEqual(self.request('POST','/reference-jobs',json.dumps({'mode':'search','query':'x'}).encode(),headers)[0],400)
+            code,data=self.request('POST','/reference-jobs',json.dumps({'items':[{'url':'https://instagram.com/reel/ABC/','format':'Reels','goal':'Autoridade'}]}).encode(),headers)
+            self.assertEqual(code,202)
+            deadline=time.monotonic()+3
+            while jobs.snapshot()['running'] and time.monotonic()<deadline:time.sleep(.02)
+            code,data=self.request('GET','/reference-jobs');self.assertEqual(code,200)
+            self.assertEqual(data['items'][0]['status'],'unavailable')
+            self.assertIn('login',data['items'][0]['error'])
+
+    def test_edit_plan_preflights_without_starting_render_or_upload(self):
+        headers={'Content-Type':'application/json'}
+        payload={'engine':'reference','reference_count':1,'instructions':'Analise todos os vídeos de referência e identifique os padrões de cortes.'}
+        code,data=self.request('POST','/edit-plan',json.dumps(payload).encode(),headers)
+        self.assertEqual(code,200);self.assertEqual(data['request_type'],'reference_intent');self.assertFalse(self.bridge.edit_state['running'])
+        self.assertEqual(self.request('POST','/edit-plan',json.dumps({**payload,'reference_count':0}).encode(),headers)[0],422)
+        self.assertEqual(self.request('POST','/edit-plan',json.dumps(payload).encode(),{**headers,'Origin':'https://example.com'})[0],403)
 
     def test_invalid_instructions_never_start_upload(self):
         existing = set(self.bridge.EDIT_FOLDER.iterdir())

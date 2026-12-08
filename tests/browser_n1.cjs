@@ -82,7 +82,7 @@ async function main() {
   await check('redes sociais, formulário, busca e exclusão de links', async () => {
     await click('tab-library');
     await evaluate(() => {
-      const hosts = {Instagram: 'instagram.com/reel/teste', TikTok: 'tiktok.com/@teste/video/1', YouTube: 'youtu.be/teste', Pinterest: 'pinterest.com/pin/123456789/', Facebook: 'facebook.com/watch/teste'};
+      const hosts = {Instagram: 'instagram.com/reel/teste', TikTok: 'tiktok.com/@teste/video/1', YouTube: 'youtu.be/BaW_jenozKc', Pinterest: 'pinterest.com/pin/123456789/', Facebook: 'facebook.com/watch/teste'};
       for (const button of document.querySelectorAll('[data-platform]')) {
         button.click(); document.getElementById('url').value = 'https://' + hosts[button.dataset.platform];
         document.getElementById('form').requestSubmit();

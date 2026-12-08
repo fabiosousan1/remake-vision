@@ -142,12 +142,23 @@
     $('edit-video-count').textContent = $('edit-video').files.length ? $('edit-video').files.length+' vídeo(s) selecionado(s). A prévia mostra o primeiro.' : '';
   };
   const engine = $('edit-engine'), instructions = $('edit-instructions');
+  function clearPlan(){ $('edit-plan-summary').hidden=true;$('edit-analysis-request').hidden=true;$('edit-analysis-request-label').hidden=true; }
+  instructions.oninput=clearPlan;
+  function showPlan(plan){
+    const summary=$('edit-plan-summary');summary.hidden=false;
+    summary.textContent='Plano de edição: '+plan.applied.join('; ')+'. '+plan.warnings.join(' ');
+    if(plan.request_type==='reference_intent'){
+      $('edit-analysis-request').value=plan.original_text;$('edit-analysis-request').hidden=false;
+      $('edit-analysis-request-label').hidden=false;
+      instructions.value=plan.instructions;engine.value=plan.engine;modeChanged();
+    }
+  }
   function modeChanged() {
     instructions.disabled = !['custom','reference','professional'].includes(engine.value);
     start.textContent = engine.value === 'professional' ? 'Renderizar modelo profissional' : engine.value === 'reference' ? 'Editar com referência' : engine.value === 'custom' ? 'Executar instruções' : 'Iniciar edição automática';
     $('instructions-help').textContent = engine.value === 'professional'
       ? 'Modelo de comparação com bruto e edição sincronizados. Fonte e gráficos locais; paleta e ciclo adaptados à referência. Sem instruções, inclui zoom e grafismos.' : engine.value === 'reference'
-      ? 'As referências definem paleta, ritmo visual, zoom e composição. Os comandos abaixo são ajustes opcionais.' : engine.value === 'custom'
+      ? 'As referências definem paleta, ritmo visual, zoom e composição. Um pedido para analisar os MP4s será convertido em um plano de ajustes suportados. Comandos de pesquisa de links pertencem à aba Captação.' : engine.value === 'custom'
       ? 'Separe os comandos por vírgulas. Sem instruções, será aplicado o estilo cinematográfico.'
       : 'As instruções salvas serão usadas ao selecionar Cinematográfico N1.';
     $('edit-mode-description').textContent=engine.value==='professional'
@@ -155,8 +166,14 @@
       ? 'Adapta as referências a cada vídeo e preserva a fala original. Um MP4 separado por entrada.'
       : engine.value==='remotion'?'Títulos, movimentos e legendas na composição Remotion.':'Cortes de silêncio e legendas sincronizadas.';
   }
-  engine.onchange = modeChanged; modeChanged();
+  engine.onchange = ()=>{clearPlan();modeChanged();}; modeChanged();
+  $('edit-command-to-analysis').onclick=()=>{
+    const text=instructions.value.trim();if(!text)return status('Escreva ou cole primeiro o comando de análise.');
+    if(window.N1Capture?.useText)window.N1Capture.useText(text);
+    else status('Abra Captação de referências para pesquisar e analisar links. Para editar, use premium, zoom e legendas por frases.');
+  };
   function referenceChanged() {
+    clearPlan();
     const files=$('edit-reference').files;
     if (files.length && engine.value!=='professional') engine.value='reference';
     else if (!files.length && ['reference','professional'].includes(engine.value)) engine.value='custom';
@@ -172,18 +189,24 @@
     if (!file || !file.size) return status('Selecione um vídeo MP4 primeiro.');
     if (file.size > 250 * 1024 * 1024) return status('O vídeo deve ter até 250 MB.');
     if (!/\.mp4$/i.test(file.name)) return status('Selecione um arquivo com extensão .mp4.');
-    const mode = engine.value;
+    let mode = engine.value;
     const videos=Array.from($('edit-video').files), references=Array.from($('edit-reference').files);
     if (videos.length>30 || references.length>10) return status('Selecione até 30 vídeos e 10 referências por lote.');
     if ([...videos,...references].some(item=>!item.size||item.size>250*1024*1024||!/\.mp4$/i.test(item.name))) return status('Cada arquivo deve ser um MP4 de até 250 MB.');
     if (['reference','professional'].includes(mode)&&!references.length) return status('Selecione pelo menos um vídeo de referência.');
-    if (references.length&&!['reference','professional'].includes(mode)) return status('Escolha Editar com referência ou Profissional em camadas, ou limpe as referências para usar outro modo.');
-    const text = mode === 'custom' ? instructions.value.trim() || 'cinematografico' : ['reference','professional'].includes(mode) ? instructions.value.trim() : '';
-    const useBatch=['reference','professional'].includes(mode)||videos.length>1, uploaded=[];
+    let text = mode === 'custom' ? instructions.value.trim() || 'cinematografico' : ['reference','professional'].includes(mode) ? instructions.value.trim() : '';
+    const uploaded=[];
     submitting = true; revision++; updateButtons();
     let uploadStarted = false;
     try {
       const capabilities = await bridgeRequest('/edit-capabilities');
+      if(capabilities.instruction_plan&&['custom','reference','professional'].includes(mode)){
+        status('Preparando o plano de edição antes de enviar os arquivos...');
+        const plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length})});
+        showPlan(plan);text=plan.instructions;mode=plan.engine;
+      }
+      if(references.length&&!['reference','professional'].includes(mode))throw Error('Escolha Editar com referência ou Profissional em camadas, ou limpe as referências para usar outro modo.');
+      const useBatch=['reference','professional'].includes(mode)||videos.length>1;
       if (mode === 'custom' && capabilities.custom && capabilities.api_version !== 2) throw Error('Esta ponte é antiga. Feche a janela antiga e inicie INICIAR_PONTE_N1.bat da pasta remake-vision-oficial.');
       if (!capabilities[mode]) throw Error('Modo indisponível. ' +
         (capabilities.missing?.[mode]?.length ? 'Instale: ' + capabilities.missing[mode].join(', ') : 'Atualize a Ponte N1.'));

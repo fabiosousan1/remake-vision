@@ -4,8 +4,8 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function setup({state = {}, capabilities, post, storage} = {}) {
-  const elements = new Map(), timers = new Map(), requests = [], events = {};
+function setup({state = {}, capabilities, post, storage, plan} = {}) {
+  const elements = new Map(), timers = new Map(), requests = [], events = {},planRequests=[];
   const makeElement=()=>({value:'',files:[],style:{},hidden:true,disabled:false,textContent:'',children:[],
     pause(){},load(){},removeAttribute(name){delete this[name];},replaceChildren(...children){this.children=children;},
     append(...children){this.children.push(...children);},add(){},click(){},remove(){},showModal(){this.open=true;},close(){this.open=false;}});
@@ -23,7 +23,11 @@ function setup({state = {}, capabilities, post, storage} = {}) {
     URL: {createObjectURL: () => 'blob:preview', revokeObjectURL() {}},
     setTimeout: (fn, delay) => { const key = Symbol(); timers.set(key, {fn, delay}); return key; },
     clearTimeout: key => timers.delete(key),
-    bridgeRequest: async route => route === '/edit-status' ? {...state} : capabilities || {api_version: 2, custom: true, basic: true, remotion: true,reference:true,professional:true,batch:true},
+    bridgeRequest: async (route,options) => {
+      if(route==='/edit-status')return {...state};
+      if(route==='/edit-plan'){const payload=JSON.parse(options.body);planRequests.push(payload);return typeof plan==='function'?plan(payload):plan||{engine:payload.engine,instructions:payload.instructions,request_type:'commands',applied:[],warnings:[],original_text:payload.instructions};}
+      return capabilities||{api_version:2,instruction_plan:true,custom:true,basic:true,remotion:true,reference:true,professional:true,batch:true};
+    },
     fetch: async (url, options) => {
       requests.push({url, options});
       if (options?.method === 'POST') return post ? post(url,options) : {ok: true, json: async () => url.includes('/edit-assets?')?{id:String(requests.length).padStart(32,'0')}:{ok: true}};
@@ -37,7 +41,7 @@ function setup({state = {}, capabilities, post, storage} = {}) {
     assert.ok(entry, 'consulta deve continuar agendada'); timers.delete(entry[0]);
     await entry[1].fn(); await flush();
   };
-  return {element, state, requests, flush, poll, context, events, data};
+  return {element, state, requests, flush, poll, context, events, data,planRequests};
 }
 
 test('interface contém os elementos usados pelo controle de edição', () => {
@@ -128,8 +132,8 @@ test('consulta antiga não libera reenvio após um upload novo', async () => {
   const app = setup(); await app.flush();
   const original = app.context.bridgeRequest;
   let resolveStatus;
-  app.context.bridgeRequest = route => route === '/edit-status'
-    ? new Promise(resolve => { resolveStatus = resolve; }) : original(route);
+  app.context.bridgeRequest = (route,...args) => route === '/edit-status'
+    ? new Promise(resolve => { resolveStatus = resolve; }) : original(route,...args);
   const pendingPoll = app.poll(); await app.flush();
   app.element('edit-video').files = [{name: 'video.mp4', size: 100}];
   await app.element('edit-start').onclick();
@@ -217,4 +221,24 @@ test('modelo profissional exige referência antes de enviar uploads',async()=>{
   await app.element('edit-start').onclick();
   assert.equal(app.requests.length,0);
   assert.match(app.element('edit-status').textContent,/referência/);
+});
+
+test('pedido de análise da referência usa plano antes do upload e preserva o texto original',async()=>{
+  const original='Analise todos os vídeos de referência fornecidos e identifique os padrões de cortes, zoom e legendas.';
+  const app=setup({plan:{engine:'reference',instructions:'zoom, legendas por frases',request_type:'reference_intent',original_text:original,applied:['Analisar referências'],warnings:['Não reconstrói todos os cortes.']}});await app.flush();
+  app.element('edit-reference').files=[{name:'ref.mp4',size:100}];app.events['n1-reference-change']();
+  app.element('edit-video').files=[{name:'bruto.mp4',size:100}];app.element('edit-instructions').value=original;
+  await app.element('edit-start').onclick();
+  assert.equal(app.planRequests[0].instructions,original);
+  assert.equal(app.element('edit-analysis-request').value,original);
+  assert.equal(app.element('edit-instructions').value,'zoom, legendas por frases');
+  assert.match(app.element('edit-plan-summary').textContent,/Não reconstrói/);
+  const request=app.requests.find(row=>row.url.endsWith('/edit-batch'));assert.equal(JSON.parse(request.options.body).instructions,'zoom, legendas por frases');
+});
+
+test('comando de pesquisa inválido não envia vídeos e pode ser encaminhado à análise',async()=>{
+  const app=setup({plan:()=>{throw Error('Use Captação de referências.');}});await app.flush();
+  app.element('edit-video').files=[{name:'bruto.mp4',size:100}];app.element('edit-instructions').value='COMANDO DE ANÁLISE MAGNÉTICA N1';
+  await app.element('edit-start').onclick();assert.equal(app.requests.length,0);assert.match(app.element('edit-status').textContent,/Captação/);
+  let received;app.context.window.N1Capture={useText:text=>{received=text;}};app.element('edit-command-to-analysis').onclick();assert.equal(received,'COMANDO DE ANÁLISE MAGNÉTICA N1');
 });

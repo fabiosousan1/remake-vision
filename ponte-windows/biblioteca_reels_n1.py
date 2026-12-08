@@ -58,8 +58,18 @@ class ReferenceLibrary:
                     goal=next((label for word,label in [('autoridade','Autoridade'),('engajamento','Engajamento'),('vendas','Vendas'),('viral','Alcance / viral'),('alcance','Alcance / viral')] if word in normalized),'Geral')
                     label=self.labels.get(digest,{})
                     if goal=='Geral' and label.get('goal') in ('Alcance / viral','Autoridade','Engajamento','Vendas'):goal=label['goal']
+                    format='Reels';source_url=None;title=label.get('title','')
+                    report_path=path.parent.parent/'analysis.json'
+                    if path.parent.name=='media' and report_path.is_file() and not report_path.is_symlink() and report_path.stat().st_size<=2*1024*1024:
+                        try:
+                            report=json.loads(report_path.read_text(encoding='utf-8'));reference=report.get('reference',{})
+                            if any(row.get('sha256')==digest for row in report.get('observations',[])):
+                                if goal=='Geral' and reference.get('goal') in ('Alcance / viral','Autoridade','Engajamento','Vendas'):goal=reference['goal']
+                                if reference.get('format') in ('Reels','Stories','Carrosséis','Vídeo'):format=reference['format']
+                                source_url=reference.get('url');title=title or str(report.get('metadata',{}).get('title') or '')[:250]
+                        except (OSError,ValueError,TypeError,AttributeError):pass
                     identity=self.identity(digest);key=identity if deduplicate else digest
-                    candidate={'id':digest,'duplicate_key':identity,'name':path.name,'goal':goal,'size':stat.st_size,'path':path,'title':label.get('title','')}
+                    candidate={'id':digest,'duplicate_key':identity,'name':path.name,'goal':goal,'format':format,'source_url':source_url,'size':stat.st_size,'path':path,'title':title}
                     previous=videos.get(key)
                     if previous is None or (digest==identity,goal!='Geral')>(previous['id']==identity,previous['goal']!='Geral'):
                         videos[key]=candidate

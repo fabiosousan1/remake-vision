@@ -2,6 +2,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import json
+import os
 
 def analyze(path):
     cap=cv2.VideoCapture(str(path))
@@ -33,11 +34,14 @@ def analyze(path):
         cap.release()
 
 def main():
-    root=Path.home()/"Downloads"/"ESTILO_N1_Referencias"
+    downloads=Path(os.environ.get('N1_DATA_DIR',str(Path.home()/'Downloads')))
+    root=downloads/"ESTILO_N1_Referencias"
     root.mkdir(parents=True,exist_ok=True)
     results=[]
-    for path in sorted((root/"pinterest").rglob("*.mp4")):
-        try: results.append(analyze(path))
+    from biblioteca_reels_n1 import ReferenceLibrary
+    for row in ReferenceLibrary([root,downloads/'videos de referencias']).scan():
+        path=row['path']
+        try: results.append({**analyze(path),'id':row['id'],'objetivo':row['goal'],'formato':row['format'],'url':row['source_url']})
         except Exception as e: results.append({"arquivo":path.name,"erro":str(e)})
     out=root/"ANALISE_REFERENCIAS_N1.json"
     out.write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")

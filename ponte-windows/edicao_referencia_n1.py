@@ -4,13 +4,13 @@ import json
 import tempfile
 from midia_n1 import validate_output, transcribe
 from estilo_referencia_n1 import analyze_references
-from instrucoes_n1 import validate
+from instrucoes_n1 import prepare
 
 
 def edit(video, references, output, instructions='', profile=None):
-    validate(instructions)
     source,target=validate_output(video,output)
     paths=[Path(path).resolve() for path in references]
+    instructions=prepare(instructions,'reference',len(paths))['instructions']
     if not paths:raise ValueError('Selecione uma referência antes de editar.')
     if target in paths:raise ValueError('A saída não pode substituir uma referência.')
     style=profile if profile is not None else analyze_references(paths)

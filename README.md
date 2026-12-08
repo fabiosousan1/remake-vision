@@ -52,7 +52,11 @@ Para a montagem profissional, selecione a referência e escolha **Profissional e
 
 ## Instruções e referências
 
+A captação agora reconhece links de Instagram, TikTok, Pinterest e YouTube, fornece códigos estáveis, aceita cadastro em lote e organiza Reels, Stories, carrosséis e vídeos por objetivo. A aba **Captação de referências** inclui buscas dos três temas escolhidos, geração/cópia de comandos, candidatos do YouTube e fila de análise técnica. Consulte `PLATAFORMAS_N1.md` para uso, limites de acesso, análises reais e comandos do terminal. O protocolo base está em `COMANDO_REFERENCIAS_N1.txt`.
+
 No modo cinematográfico, separe os comandos por vírgulas. Exemplo: `premium, zoom, legendas por frases`. O modo com referência aceita os mesmos comandos como ajustes opcionais. Os modos básico e Remotion mantêm seus próprios motores mesmo quando há instruções salvas no campo. Referências selecionadas precisam ser aplicadas no modo correspondente ou removidas; não são ignoradas silenciosamente.
+
+Pedidos reconhecidos para analisar os MP4s de referência geram um plano explícito antes do upload. O pedido original é preservado, as limitações são exibidas e somente os ajustes disponíveis são enviados ao motor. Comandos de pesquisa de links podem ser encaminhados à aba Captação pelo botão ao lado do campo. Isso evita o erro de tratar o protocolo de análise como uma lista de comandos do editor; não oferece interpretação livre de qualquer texto por IA.
 
 Estilos: `cinematografico`, `educativo`, `premium`. Ajustes: `cinema`, `laranja`, `zoom`, `legendas por frases`, `audio profissional`, `motion graphics`, `titulos animados`, `transicoes`. Acentos são aceitos. Sem instruções, aplica-se o estilo cinematográfico. São regras locais; não há interpretação livre por IA.
 

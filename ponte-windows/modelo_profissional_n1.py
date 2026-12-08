@@ -10,12 +10,13 @@ import tempfile
 import unicodedata
 from midia_n1 import validate_output,probe,transcribe
 from estilo_referencia_n1 import analyze_references
-from instrucoes_n1 import validate
+from instrucoes_n1 import validate,prepare
 
 ROOT=Path(__file__).resolve().parent
 
 
 def build_plan(duration,words,profile,instructions='',preview_seconds=None,render_scale=1):
+    instructions=prepare(instructions,'professional',len(profile.get('referencias',[])))['instructions']
     opts=validate(instructions)
     if preview_seconds is not None and not 0<float(preview_seconds)<=duration:raise ValueError('Duração da prévia inválida.')
     if render_scale not in (.5,1):raise ValueError('Escala de prévia inválida.')

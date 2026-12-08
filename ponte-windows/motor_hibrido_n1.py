@@ -24,6 +24,9 @@ def main():
     p.add_argument("--engine",choices=['basic','custom','remotion','reference','professional'],default='custom')
     p.add_argument('--reference',action='append',default=[])
     p.add_argument('--reference-profile')
+    p.add_argument('--search')
+    p.add_argument('--goal',choices=['Alcance / viral','Engajamento','Autoridade','Vendas'],default='Alcance / viral')
+    p.add_argument('--reference-format',choices=['Auto','Reels','Stories','Carrosséis','Vídeo'],default='Auto')
     p.add_argument("--sem-legendas",action='store_true')
     a=p.parse_args()
     status=route(a.task)
@@ -32,7 +35,11 @@ def main():
         return 2
     root=Path(__file__).resolve().parent
     if a.task=="referencias":
-        subprocess.run([sys.executable,str(root/"analisador_referencias_n1.py")],check=True)
+        if a.search:
+            subprocess.run([sys.executable,str(root/'referencias_sociais_n1.py'),'--search',a.search],check=True)
+        elif a.reference:
+            subprocess.run([sys.executable,str(root/'referencias_sociais_n1.py'),*a.reference,'--analyze','--goal',a.goal,'--format',a.reference_format],check=True)
+        else:subprocess.run([sys.executable,str(root/"analisador_referencias_n1.py")],check=True)
     elif a.task in {'edicao','cortes','legendas'}:
         if not a.video or not a.saida: p.error("Informe --video e --saida")
         from midia_n1 import validate_output
