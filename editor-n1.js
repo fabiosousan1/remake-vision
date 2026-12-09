@@ -3,6 +3,7 @@
   const status = text => $('edit-status').textContent = text;
   let known = false, busy = false, submitting = false, downloading = false;
   let checking = false, timer, output = null, dismissed = null;
+  try { dismissed = sessionStorage.getItem('n1-dismissed-result'); } catch {}
   let revision = 0;
   let previewURL = null, previewKey = null, previewGeneration = 0, rawURL = null;
   let selectedIndex = 0, batchJob = null, batchSignature = '', dismissKey = null;
@@ -72,11 +73,16 @@
         root.append(row);
       });
     }
+    const plan=state.instruction_plan;
+    if(plan && Array.isArray(plan.applied) && Array.isArray(plan.warnings)){
+      $('edit-plan-summary').hidden=false;
+      $('edit-plan-summary').textContent='Plano registrado pela ponte (não é comprovação visual): '+plan.applied.join('; ')+'. '+plan.warnings.join(' ');
+    }
     const profile = state.reference_profile;
     $('edit-reference-analysis').hidden = !profile;
     if (profile) $('edit-reference-analysis').textContent = 'Referências analisadas: ' + state.reference_count +
       ' • Destaque #' + profile.destaque + ' • Ritmo visual ' + Number(profile.ritmo).toFixed(1) + ' s • ' +
-      (profile.layout==='painel'?'Composição com painéis':'Quadro inteiro') + '. Adaptação por medidas visuais.';
+      (profile.layout==='painel'?'Composição com painéis':'Quadro inteiro') + '. Amostras e mudanças visuais por referência: '+(profile.referencias||[]).map(r=>r.arquivo+': '+r.amostras+' quadros amostrados, '+r.mudancas_candidatas+' mudanças candidatas').join('; ')+'. Renderização não comprova fidelidade criativa.';
   }
   async function check() {
     if (checking || submitting || downloading) { schedule(); return; }
@@ -105,7 +111,7 @@
         if (dismissed === dismissKey) {hideResult();$('edit-batch-results').hidden=true;status('Resultados ocultados. Os arquivos continuam salvos no computador.');}
         else {
           result.style.display=remove.style.display='inline-block';
-          status('Lote concluído: '+ready.length+' de '+items.length+' vídeos prontos.'+(ready.length<items.length?' Confira os erros individuais abaixo.':''));
+          status('Renderização concluída: '+ready.length+' de '+items.length+' MP4 gerados. Revise a fidelidade visual antes de aprovar.'+(ready.length<items.length?' Confira os erros individuais abaixo.':''));
           await loadPreview(output,resultQuery);
         }
       } else if (state.error) {
@@ -150,7 +156,7 @@
     if(plan.request_type==='reference_intent'){
       $('edit-analysis-request').value=plan.original_text;$('edit-analysis-request').hidden=false;
       $('edit-analysis-request-label').hidden=false;
-      instructions.value=plan.instructions;engine.value=plan.engine;modeChanged();
+      engine.value=plan.engine;modeChanged();
     }
   }
   function modeChanged() {
@@ -200,10 +206,11 @@
     let uploadStarted = false;
     try {
       const capabilities = await bridgeRequest('/edit-capabilities');
+      if(mode==='reference'&&!capabilities.instruction_plan)throw Error('Atualize a Ponte N1: a validação do prompt é obrigatória.');
       if(capabilities.instruction_plan&&['custom','reference','professional'].includes(mode)){
         status('Preparando o plano de edição antes de enviar os arquivos...');
         const plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length})});
-        showPlan(plan);text=plan.instructions;mode=plan.engine;
+        showPlan(plan);mode=plan.engine; // Enviar o prompt original; a ponte registra o plano e converte os comandos.
       }
       if(references.length&&!['reference','professional'].includes(mode))throw Error('Escolha Editar com referência ou Profissional em camadas, ou limpe as referências para usar outro modo.');
       const useBatch=['reference','professional'].includes(mode)||videos.length>1;
@@ -234,7 +241,7 @@
       }
       const data = await response.json();
       if (!response.ok) { uploadStarted = false; throw Error(data.error || 'Falha no envio'); }
-      busy = true; dismissed = null; hideResult();
+      busy = true; dismissed = null; try { sessionStorage.removeItem('n1-dismissed-result'); } catch {} hideResult();
       $('ready-placeholder').textContent = 'Edição em andamento...';
       status('Vídeo recebido. Acompanhando a edição automaticamente.');
     } catch (error) {
@@ -285,7 +292,7 @@
   $('delete-video-yes').onclick = () => {
     $('delete-video-dialog').close();
     if (busy || downloading || submitting) return;
-    dismissed = dismissKey || output; hideResult();$('edit-batch-results').hidden=true;
+    revision++; dismissed = dismissKey || output; try { sessionStorage.setItem('n1-dismissed-result',dismissed); } catch {} hideResult();$('edit-batch-results').hidden=true;
     $('ready-placeholder').textContent = 'Resultado removido da visualização.';
     status('Resultado ocultado. O arquivo continua salvo no computador.');
   };
