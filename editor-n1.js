@@ -35,6 +35,7 @@
   }
   function hideResult() {
     resultReady=false;
+    result.disabled = remove.disabled = true;
     clearPreview();
   }
   async function videoBlob(query = '') {
@@ -290,7 +291,7 @@
   };
 
   async function downloadResult(query='',filename='Remake_Vision_editado.mp4') {
-    if (downloading || busy || submitting || !known) return;
+    if (downloading || busy || submitting || !known || draftDirty || awaitingNewJob || !resultReady) return;
     downloading = true; revision++; updateButtons();
     try {
       let handle;
@@ -319,7 +320,7 @@
   }
   result.onclick=()=>downloadResult(resultQuery,resultName);
   remove.onclick = async () => {
-    if (busy || downloading || submitting || !known || !output || !lastJob) return;
+    if (busy || downloading || submitting || !known || !output || !lastJob || draftDirty || awaitingNewJob || !resultReady) return;
     const target=output, job=lastJob, item=resultQuery?selectedIndex:null;
     revision++;submitting=true;updateButtons();let removed=false;
     try {
