@@ -316,12 +316,28 @@
   }
   result.onclick=()=>downloadResult(resultQuery,resultName);
   remove.onclick = () => { if (!busy && !downloading && !submitting) $('delete-video-dialog').showModal(); };
-  $('delete-video-yes').onclick = () => {
+  $('delete-video-yes').onclick = async () => {
     $('delete-video-dialog').close();
-    if (busy || downloading || submitting) return;
-    revision++; dismissed = dismissKey || output; try { sessionStorage.setItem('n1-dismissed-result',dismissed); } catch {} hideResult();$('edit-batch-results').hidden=true;
-    $('ready-placeholder').textContent = 'Resultado removido da visualização.';
-    status('Resultado ocultado. O arquivo continua salvo no computador.');
+    if (busy || downloading || submitting || !output || !lastJob) return;
+    const target=output, job=lastJob, item=resultQuery?selectedIndex:null;
+    revision++; submitting=true; updateButtons(); clearPreview();
+    try {
+      const capabilities=await bridgeRequest('/edit-capabilities');
+      if(!capabilities.delete_result)throw Error('Atualize a Ponte N1 no Windows para excluir o arquivo do computador.');
+      const response=await fetch(BRIDGE_URL+'/edit-delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job,item,output:target})});
+      const data=await response.json();
+      if(!response.ok||!data.deleted)throw Error(data.error||'Exclusão não confirmada');
+      dismissed=null; try {sessionStorage.removeItem('n1-dismissed-result');}catch{}
+      hideResult(); output=null; batchSignature=''; $('edit-batch-results').replaceChildren(); $('edit-batch-results').hidden=true;
+      $('edit-reference-analysis').hidden=true; clearPlan();
+      $('ready-placeholder').textContent='Vídeo editado excluído do computador.';
+      draftDirty=true; localPlan=null; failureMessage='Vídeo editado excluído do computador.';
+      status(failureMessage);
+    } catch(error) {
+      status('Não foi possível excluir: '+error.message);
+    } finally {
+      submitting=false; updateButtons(); schedule();
+    }
   };
 
   const styleKey = 'n1-edit-styles-v1', styleStatus = $('edit-style-status');
