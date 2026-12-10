@@ -46,7 +46,20 @@ def edit(video,reference,transcript,output,instructions='',style=None):
 
  # Segment-based panels; source audio is not cut or rewritten.
  panels=[]
- step=style["ritmo"]
+ step=max(.35,float(style["ritmo"]))
+ ref_duration=max(.001,float(style.get("duracao_referencia",duration)))
+ scenes=[]
+ for scene in style.get("cenas_candidatas",[]):
+  s=max(0,min(duration,float(scene["inicio"])*duration/ref_duration))
+  e=max(s,min(duration,float(scene["fim"])*duration/ref_duration))
+  if e-s>=.1: scenes.append({**scene,"inicio":s,"fim":e})
+ pulses=[]
+ for scene in scenes[1:]:
+  s=scene["inicio"]; e=min(scene["fim"],s+.65)
+  if e-s>=.1:
+   strength=min(.12,max(.025,float(scene.get("movimento",0))/350))
+   pulses.append((s,e,strength))
+ pulses=pulses[:60]
  t=step
  while style.get("layout")=="painel" and t<duration-3:
   end=min(t+step,duration-1)
@@ -92,12 +105,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
  with tempfile.TemporaryDirectory() as tmp:
   Path(tmp,"n1.ass").write_text(header+"\n".join(events),encoding="utf-8")
   # Fit the complete original frame; no automatic face crop.
-  filters=[f"eq=contrast={style.get('contraste',1):.3f}:saturation={style.get('saturacao',1):.3f}"]
+  cap=cv2.VideoCapture(str(src)); raw_l=[]; raw_c=[]; raw_s=[]
+  try:
+   for t in np.linspace(0,max(0,duration-.2),min(24,max(1,int(duration)))):
+    cap.set(cv2.CAP_PROP_POS_MSEC,float(t)*1000); ok,frame=cap.read()
+    if not ok:continue
+    sample=cv2.resize(frame,(96,96)); gray=cv2.cvtColor(sample,cv2.COLOR_BGR2GRAY)
+    raw_l.append(float(gray.mean()));raw_c.append(float(gray.std()))
+    raw_s.append(float(cv2.cvtColor(sample,cv2.COLOR_BGR2HSV)[:,:,1].mean()))
+  finally:cap.release()
+  brightness=0.; contrast=style.get('contraste',1); saturation=style.get('saturacao',1)
+  if raw_l and 'luminancia_media' in style:
+   brightness=float(np.clip((style['luminancia_media']-np.mean(raw_l))/255,-.12,.12))
+   contrast=float(np.clip(style['contraste_medido']/max(15,np.mean(raw_c)),.85,1.25))
+   saturation=float(np.clip(style['saturacao_medida']/max(20,np.mean(raw_s)),.7,1.35))
+  filters=[f"eq=contrast={contrast:.3f}:saturation={saturation:.3f}:brightness={brightness:.3f}"]
   red,green,blue=[int(accent[i:i+2],16)/255 for i in (0,2,4)]
   filters.append(f"colorbalance=rm={(red-blue)*.025:.4f}:gm={(green-(red+blue)/2)*.015:.4f}:bm={(blue-red)*.025:.4f}")
   if opts & {'zoom','cinema'}:
    amplitude=max(0,min(.05,style.get('zoom_max',1.02)-1))
-   filters.append(f"zoompan=z='1+{amplitude:.5f}*(0.5-0.5*cos(2*PI*on/{30*step:.3f}))':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30")
+   zoom=f"1+{amplitude:.5f}*(0.5-0.5*cos(2*PI*on/{30*step:.3f}))"
+   if pulses:
+    zoom="1+"+"+".join(f"if(between(on,{s*30:.2f},{e*30:.2f}),{a:.4f}*(1-(on-{s*30:.2f})/{(e-s)*30:.2f}),0)" for s,e,a in pulses)
+   filters.append(f"zoompan=z='{zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30")
   if 'transicoes' in opts:
    filters.extend(['fade=t=in:st=0:d=0.18',f'fade=t=out:st={max(0,duration-.18):.3f}:d=0.18'])
   filters.append('ass=n1.ass')
@@ -105,13 +135,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   target=out.with_name(out.stem+".partial.mp4")
   if target.exists(): raise ValueError("Saida parcial anterior existe")
   print("Renderizando composicao local...",flush=True)
-  subprocess.run(["ffmpeg","-nostdin","-n","-hide_banner","-stats_period","3","-i",str(src),"-filter_complex_threads","2","-filter_complex",graph,"-map","[vout]","-map","0:a:0?","-c:v","libx264","-threads","2","-preset","fast","-crf","21","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",*(["-af","loudnorm=I=-16:TP=-1.5:LRA=11"] if has_audio and 'audio' in opts else []),"-movflags","+faststart",str(target)],cwd=tmp,check=True)
+  subprocess.run(["ffmpeg","-nostdin","-n","-hide_banner","-stats_period","3","-i",str(src),"-filter_complex_threads","2","-filter_complex",graph,"-map","[vout]","-map","0:a:0?","-c:v","libx264","-threads","2","-preset","fast","-crf","18","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",*(["-af","loudnorm=I=-16:TP=-1.5:LRA=11"] if has_audio and 'audio' in opts else []),"-movflags","+faststart",str(target)],cwd=tmp,check=True)
   v=probe(target); actual=float(v["format"]["duration"])
   stream=next(s for s in v["streams"] if s["codec_type"]=="video")
   if abs(actual-duration)>.5 or (stream["width"],stream["height"])!=(1080,1920): raise ValueError("Validacao de duracao/resolucao falhou")
   subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(target),"-f","null","-"],check=True)
   os.replace(target,out)
- report={"referencia":style,"paineis":panels,"duracao":actual,"motor":"FFmpeg + ASS","instrucoes_aplicadas":sorted(opts),"legendas":bool(words),"limitacoes":style.get("limites",["analise visual heuristica"])}
+ report={"cenas_adaptadas":scenes,"pulsos_zoom":pulses if opts & {"zoom","cinema"} else [],"ajustes_cor":{"brilho":brightness,"contraste":contrast,"saturacao":saturation},"referencia":style,"paineis":panels,"duracao":actual,"motor":"FFmpeg + ASS","instrucoes_aplicadas":sorted(opts),"legendas":bool(words),"limitacoes":style.get("limites",["analise visual heuristica"])}
  out.with_suffix(".json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
  print("CONCLUIDO:",out,flush=True)
 def main():
