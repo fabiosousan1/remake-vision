@@ -151,7 +151,7 @@ def edit_capabilities():
     professional_missing=custom_missing+([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])
     for resource in ('node_modules/@remotion/fonts/package.json','node_modules/@remotion/media/package.json','public/fonts/Montserrat.ttf','templates/comparacao-profissional.json'):
         if not (root/'remotion'/resource).is_file():professional_missing.append(resource)
-    return {'api_version':2,'instruction_plan':True,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
+    return {'api_version':2,'instruction_plan':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
             'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
             'presets': list(PRESETS),'remotion_version':remotion_version,
             'missing': {'basic': missing, 'custom': custom_missing,
@@ -328,7 +328,7 @@ class EditorHandler(Handler):
             if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
             try:
                 length=int(self.headers.get('Content-Length','0'))
-                if not 0<length<=12000:return self.reply(413,{'error':'Pedido de plano muito grande'})
+                if not 0<length<=1500000:return self.reply(413,{'error':'Pedido de plano muito grande'})
                 payload=json.loads(self.rfile.read(length))
                 if not isinstance(payload,dict):raise ValueError('Plano inválido.')
                 from instrucoes_n1 import prepare
@@ -357,7 +357,7 @@ class EditorHandler(Handler):
                     asset=asset_store.receive(self.rfile,length,role,unquote(self.headers.get('X-Video-Name','')))
                     return self.reply(201,asset)
                 if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
-                if not 0<length<=64000:return self.reply(413,{'error':'Pedido de lote muito grande'})
+                if not 0<length<=1500000:return self.reply(413,{'error':'Pedido de lote muito grande'})
                 payload=json.loads(self.rfile.read(length))
                 if pathname=='/edit-assets/discard':
                     ids=payload.get('ids',[]) if isinstance(payload,dict) else []
