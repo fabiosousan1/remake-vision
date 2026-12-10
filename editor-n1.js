@@ -5,12 +5,22 @@
   let checking = false, timer, output = null, dismissed = null;
   try { dismissed = sessionStorage.getItem('n1-dismissed-result'); } catch {}
   let revision = 0;
+  let draftDirty=false, previousJob=null, awaitingNewJob=false, lastJob=null, localPlan=null, failureMessage='';
+  function resetDraft(){
+    if(busy||submitting||downloading)return;
+    revision++; draftDirty=true; previousJob=lastJob; localPlan=null; failureMessage='';
+    hideResult(); batchSignature=''; $('edit-batch-results').replaceChildren(); $('edit-batch-results').hidden=true;
+    $('edit-reference-analysis').hidden=true; $('edit-reference-analysis').textContent=''; clearPlan();
+    $('ready-placeholder').textContent='Seu novo vídeo aparecerá aqui.'; status('Nova edição: confirme os arquivos e o prompt.');
+  }
   let previewURL = null, previewKey = null, previewGeneration = 0, rawURL = null;
   let selectedIndex = 0, batchJob = null, batchSignature = '', dismissKey = null;
   let resultQuery = '', resultName = 'Remake_Vision_editado.mp4';
 
   function updateButtons() {
-    start.disabled = !known || busy || submitting || downloading;
+    start.disabled = !known || busy || submitting || downloading || awaitingNewJob;
+    $('edit-video').disabled=$('edit-reference').disabled=busy||submitting||awaitingNewJob;
+    $('edit-reference-clear').disabled=busy||submitting||awaitingNewJob;
     result.disabled = remove.disabled = downloading || submitting || busy;
   }
   function clearPreview() {
@@ -73,7 +83,7 @@
         root.append(row);
       });
     }
-    const plan=state.instruction_plan;
+    const plan=localPlan||state.instruction_plan;
     if(plan && Array.isArray(plan.applied) && Array.isArray(plan.warnings)){
       $('edit-plan-summary').hidden=false;
       $('edit-plan-summary').textContent='Plano registrado pela ponte (não é comprovação visual): '+plan.applied.join('; ')+'. '+plan.warnings.join(' ');
@@ -92,6 +102,13 @@
       const state = await bridgeRequest('/edit-status');
       if (currentRevision !== revision || submitting || downloading) return;
       known = true; busy = Boolean(state.running);
+      lastJob=state.job_id||state.output||null;
+      if(awaitingNewJob && lastJob!==previousJob && lastJob){awaitingNewJob=false;draftDirty=false;failureMessage='';}
+      if(draftDirty || awaitingNewJob){
+        hideResult(); $('edit-batch-results').hidden=true; $('edit-reference-analysis').hidden=true;
+        if(localPlan)showPlan(localPlan); else clearPlan();
+        status(failureMessage || (awaitingNewJob?'Aguardando confirmação de um novo trabalho pela ponte.':'Nova edição: confirme os arquivos e o prompt.')); return;
+      }
       output = state.output ? String(state.output) : null;
       const items = Array.isArray(state.items) ? state.items : [];
       const ready = items.map((item,index)=>item.status==='completed'?index:-1).filter(index=>index>=0);
@@ -101,6 +118,7 @@
       resultName = items.length ? 'Remake_Vision_'+(selectedIndex+1)+'.mp4' : 'Remake_Vision_editado.mp4';
       if (items.length && ready.length) output=items[selectedIndex].output;
       dismissKey=items.length?'batch:'+state.job_id:output;
+      if(!busy && dismissed && dismissed===dismissKey){hideResult(); $('edit-batch-results').hidden=true; $('edit-reference-analysis').hidden=true; clearPlan(); status('Resultado ocultado. Os arquivos permanecem no computador.');return;}
       renderBatch(state);
       if (busy) {
         dismissed = null; hideResult();
@@ -149,7 +167,8 @@
   };
   const engine = $('edit-engine'), instructions = $('edit-instructions');
   function clearPlan(){ $('edit-plan-summary').hidden=true;$('edit-analysis-request').hidden=true;$('edit-analysis-request-label').hidden=true; }
-  instructions.oninput=clearPlan;
+  instructions.oninput=resetDraft;
+  $('edit-video').addEventListener('change',resetDraft);
   function showPlan(plan){
     const summary=$('edit-plan-summary');summary.hidden=false;
     summary.textContent='Plano de edição: '+plan.applied.join('; ')+'. '+plan.warnings.join(' ');
@@ -186,7 +205,7 @@
     $('edit-reference-count').textContent=files.length?files.length+' referência(s) selecionada(s).':'';
     modeChanged();
   }
-  window.addEventListener('n1-reference-change',referenceChanged);
+  window.addEventListener('n1-reference-change',()=>{referenceChanged();resetDraft();});
   referenceChanged();
 
   start.onclick = async () => {
@@ -202,15 +221,24 @@
     if (['reference','professional'].includes(mode)&&!references.length) return status('Selecione pelo menos um vídeo de referência.');
     let text = mode === 'custom' ? instructions.value.trim() || 'cinematografico' : ['reference','professional'].includes(mode) ? instructions.value.trim() : '';
     const uploaded=[];
-    submitting = true; revision++; updateButtons();
+    resetDraft(); submitting = true; revision++; updateButtons();
     let uploadStarted = false;
     try {
       const capabilities = await bridgeRequest('/edit-capabilities');
       if(mode==='reference'&&!capabilities.instruction_plan)throw Error('Atualize a Ponte N1: a validação do prompt é obrigatória.');
       if(capabilities.instruction_plan&&['custom','reference','professional'].includes(mode)){
         status('Preparando o plano de edição antes de enviar os arquivos...');
-        const plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length})});
-        showPlan(plan);mode=plan.engine; // Enviar o prompt original; a ponte registra o plano e converte os comandos.
+        let plan;
+        try { plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length})}); }
+        catch(error){
+          if(mode!=='reference'||!/recursos sem integração automática/i.test(error.message))throw error;
+          const original=text;
+          const omitted=[];
+          text=text.replace(/trilha sonora|efeitos sonoros|b-roll|tela dividida|\b3d\b|\bclonar\b/gi,word=>{omitted.push(word);return 'recurso indisponível';});
+          plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length})});
+          plan.original_text=original;plan.warnings=[...(plan.warnings||[]),'Não executados: '+[...new Set(omitted)].join(', ')+'. A ponte recebeu uma versão compatível do pedido.'];
+        }
+        localPlan=plan;showPlan(plan);mode=plan.engine;
       }
       if(references.length&&!['reference','professional'].includes(mode))throw Error('Escolha Editar com referência ou Profissional em camadas, ou limpe as referências para usar outro modo.');
       const useBatch=['reference','professional'].includes(mode)||videos.length>1;
@@ -230,7 +258,7 @@
             ids[role].push(asset.id);uploaded.push(asset.id);
           }
         }
-        uploadStarted=true;
+        uploadStarted=true; awaitingNewJob=true;
         response=await fetch(BRIDGE_URL+'/edit-batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:ids.video,references:ids.reference,engine:mode,instructions:text})});
       } else {
       status('Enviando vídeo para a Ponte Windows...');
@@ -240,14 +268,13 @@
       });
       }
       const data = await response.json();
-      if (!response.ok) { uploadStarted = false; throw Error(data.error || 'Falha no envio'); }
+      if (!response.ok) { uploadStarted = false; awaitingNewJob=false; throw Error(data.error || 'Falha no envio'); }
       busy = true; dismissed = null; try { sessionStorage.removeItem('n1-dismissed-result'); } catch {} hideResult();
       $('ready-placeholder').textContent = 'Edição em andamento...';
       status('Vídeo recebido. Acompanhando a edição automaticamente.');
     } catch (error) {
-      status(uploadStarted
-        ? 'Não foi possível confirmar o envio. Consultando a ponte automaticamente antes de permitir novo envio.'
-        : 'Não foi possível iniciar: ' + error.message);
+      failureMessage=uploadStarted?'Não foi possível confirmar o envio. Consultando a ponte automaticamente.':'Não foi possível iniciar: '+error.message;
+      status(failureMessage);
     } finally {
       if (!uploadStarted && uploaded.length) {
         try {await fetch(BRIDGE_URL+'/edit-assets/discard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:uploaded})});} catch {}
