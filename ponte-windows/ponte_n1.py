@@ -1,3 +1,4 @@
+import re
 """ESTILO CLOUD N1: ponte local para baixar Pins autorizados."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -150,7 +151,7 @@ def edit_capabilities():
     professional_missing=custom_missing+([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])
     for resource in ('node_modules/@remotion/fonts/package.json','node_modules/@remotion/media/package.json','public/fonts/Montserrat.ttf','templates/comparacao-profissional.json'):
         if not (root/'remotion'/resource).is_file():professional_missing.append(resource)
-    return {'api_version':2,'instruction_plan':True,'basic': not missing, 'remotion': not missing and remotion_ready,
+    return {'api_version':2,'instruction_plan':True,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
             'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
             'presets': list(PRESETS),'remotion_version':remotion_version,
             'missing': {'basic': missing, 'custom': custom_missing,
@@ -287,6 +288,41 @@ class EditorHandler(Handler):
         return super().do_GET()
     def do_POST(self):
         pathname=urlparse(self.path).path
+        if pathname=='/edit-delete':
+            if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=4096:return self.reply(413,{'error':'Pedido inválido'})
+                payload=json.loads(self.rfile.read(length))
+                if not isinstance(payload,dict):raise ValueError('Pedido inválido')
+                with edit_lock:
+                    if edit_state.get('running'):return self.reply(409,{'error':'Edição em andamento'})
+                    if not payload.get('job_id') or payload['job_id']!=edit_state.get('job_id'):return self.reply(409,{'error':'Resultado mudou. Atualize a página antes de excluir.'})
+                    items=edit_state.get('items',[])
+                    index=payload.get('item')
+                    if items:
+                        if type(index) is not int or not 0<=index<len(items) or items[index].get('status')!='completed':return self.reply(404,{'error':'Resultado indisponível'})
+                        value=items[index].get('output')
+                    else:
+                        if index is not None:raise ValueError('Item inválido')
+                        value=edit_state.get('output')
+                    if not value: return self.reply(404,{'error':'Resultado indisponível'})
+                    path=Path(value)
+                    if path.is_symlink() or path.resolve().parent!=EDIT_FOLDER.resolve() or not re.fullmatch(r'editado_[0-9]+\.mp4',path.name):raise ValueError('Somente arquivos gerados pela edição podem ser excluídos.')
+                    if payload.get('output')!=str(path):return self.reply(409,{'error':'Arquivo mudou. Atualize a página.'})
+                    path.unlink(missing_ok=True)
+                    if items:
+                        items.pop(index)
+                        remaining=[x['output'] for x in items if x.get('status')=='completed' and x.get('output')]
+                        edit_state.update(items=items,total=len(items),completed=len(remaining),output=remaining[-1] if remaining else '',finished=bool(remaining),error='')
+                    else:
+                        edit_state.update(output='',finished=False,error='')
+                    if not edit_state.get('output'):
+                        edit_state.update(items=[],total=0,completed=0,reference_profile=None,reference_count=0,instruction_plan=None,stage='excluido',log='')
+                    save_edit_state()
+                return self.reply(200,{'ok':True,'deleted':True})
+            except (ValueError,TypeError,OSError) as error:return self.reply(422,{'error':str(error)})
         if pathname=='/edit-plan':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
             if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.reply(415,{'error':'Use JSON'})
