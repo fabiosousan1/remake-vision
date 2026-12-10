@@ -3,6 +3,7 @@
   const status = text => $('edit-status').textContent = text;
   let known = false, busy = false, submitting = false, downloading = false;
   let checking = false, timer, output = null, dismissed = null;
+  let resultReady=false;
   try { dismissed = sessionStorage.getItem('n1-dismissed-result'); } catch {}
   let revision = 0;
   let draftDirty=false, previousJob=null, awaitingNewJob=false, lastJob=null, localPlan=null, failureMessage='';
@@ -21,7 +22,8 @@
     start.disabled = !known || busy || submitting || downloading || awaitingNewJob;
     $('edit-video').disabled=$('edit-reference').disabled=busy||submitting||awaitingNewJob;
     $('edit-reference-clear').disabled=busy||submitting||awaitingNewJob;
-    result.disabled = remove.disabled = downloading || submitting || busy;
+    result.disabled = remove.disabled = downloading || submitting || busy || !known || !resultReady || draftDirty || awaitingNewJob;
+    const select=document.querySelector('#edit-output-select');if(select)select.disabled=downloading||submitting||busy;
   }
   function clearPreview() {
     previewGeneration++;
@@ -32,7 +34,7 @@
     previewURL = previewKey = null;
   }
   function hideResult() {
-    result.style.display = remove.style.display = 'none';
+    resultReady=false;
     clearPreview();
   }
   async function videoBlob(query = '') {
@@ -65,6 +67,15 @@
     const signature = JSON.stringify([items, selectedIndex, busy, state.job_id]);
     if (signature !== batchSignature) {
       batchSignature = signature; root.replaceChildren(); root.hidden = !items.length;
+      const ready=items.map((item,index)=>item.status==='completed'?index:-1).filter(index=>index>=0);
+      if(ready.length>1){
+        const label=document.createElement('label'),select=document.createElement('select');
+        label.textContent='Vídeo para assistir, baixar ou remover';select.id='edit-output-select';select.setAttribute('aria-label','Escolher vídeo editado');
+        ready.forEach(index=>select.append(new Option((index+1)+'. '+items[index].name,String(index))));
+        select.value=String(selectedIndex);select.disabled=busy||downloading||submitting;
+        select.onchange=()=>{selectedIndex=Number(select.value);dismissed=null;revision++;output=items[selectedIndex].output;resultQuery='?item='+selectedIndex;resultName='Remake_Vision_'+(selectedIndex+1)+'.mp4';clearPreview();check();};
+        label.append(select);root.append(label);
+      }
       items.forEach((item, index) => {
         const row = document.createElement('div'), name = document.createElement('strong'), detail = document.createElement('span');
         row.className = 'batch-result'; name.textContent = (index + 1) + '. ' + item.name;
@@ -72,13 +83,7 @@
         row.append(name, detail);
         if (item.status === 'error') {const error=document.createElement('small');error.textContent=item.error;row.append(error);}
         if (item.status === 'completed') {
-          const preview = document.createElement('button'), download = document.createElement('button');
-          preview.type = download.type = 'button'; preview.className = download.className = 'secondary';
-          preview.textContent = index === selectedIndex ? 'Vídeo selecionado' : 'Assistir'; download.textContent = 'Baixar MP4';
-          preview.disabled = download.disabled = busy || downloading;
-          preview.onclick = () => {selectedIndex=index;dismissed=null;check();};
-          download.onclick = () => downloadResult('?item='+index, 'Remake_Vision_'+(index+1)+'.mp4');
-          row.append(preview,download);
+
         }
         root.append(row);
       });
@@ -128,7 +133,7 @@
       } else if (items.length && ready.length) {
         if (dismissed === dismissKey) {hideResult();$('edit-batch-results').hidden=true;status('Resultados ocultados. Os arquivos continuam salvos no computador.');}
         else {
-          result.style.display=remove.style.display='inline-block';
+          resultReady=true;
           status('Renderização concluída: '+ready.length+' de '+items.length+' MP4 gerados. Revise a fidelidade visual antes de aprovar.'+(ready.length<items.length?' Confira os erros individuais abaixo.':''));
           await loadPreview(output,resultQuery);
         }
@@ -140,7 +145,7 @@
           hideResult(); $('ready-placeholder').textContent = 'Resultado removido da visualização.';
           status('Resultado ocultado. O arquivo continua salvo no computador.');
         } else {
-          result.style.display = remove.style.display = 'inline-block';
+          resultReady=true;
           status('Vídeo pronto! Assista antes de baixar.');
           await loadPreview(output);
         }
@@ -150,7 +155,7 @@
       }
     } catch {
       if (currentRevision !== revision || submitting || downloading) return;
-      known = false; result.style.display = remove.style.display = 'none';
+      known = false; resultReady=false;
       status('Windows desconectado. Abra INICIAR_PONTE_N1.bat. A reconexão e a consulta do resultado são automáticas.');
     } finally {
       checking = false; updateButtons(); schedule();
@@ -178,7 +183,7 @@
   }
   function modeChanged() {
     instructions.disabled = !['custom','reference','professional'].includes(engine.value);
-    start.textContent = engine.value === 'professional' ? 'Renderizar modelo profissional' : engine.value === 'reference' ? 'Editar com referência' : engine.value === 'custom' ? 'Executar instruções' : 'Iniciar edição automática';
+    start.textContent = 'Executar instruções';
     $('instructions-help').textContent = engine.value === 'professional'
       ? 'Modelo de comparação com bruto e edição sincronizados. Fonte e gráficos locais; paleta e ciclo adaptados à referência. Sem instruções, inclui zoom e grafismos.' : engine.value === 'reference'
       ? 'As referências definem paleta, ritmo visual, zoom e composição. Um pedido para analisar os MP4s será convertido em um plano de ajustes suportados. Comandos de pesquisa de links pertencem à aba Captação.' : engine.value === 'custom'
@@ -313,28 +318,23 @@
     finally { downloading = false; updateButtons(); schedule(); }
   }
   result.onclick=()=>downloadResult(resultQuery,resultName);
-  remove.onclick = () => { if (!busy && !downloading && !submitting) $('delete-video-dialog').showModal(); };
-  $('delete-video-yes').onclick = async () => {
-    $('delete-video-dialog').close();
-    if (busy || downloading || submitting || !output || !lastJob) return;
+  remove.onclick = async () => {
+    if (busy || downloading || submitting || !known || !output || !lastJob) return;
     const target=output, job=lastJob, item=resultQuery?selectedIndex:null;
-    revision++; submitting=true; updateButtons(); clearPreview();
+    revision++;submitting=true;updateButtons();let removed=false;
     try {
       const capabilities=await bridgeRequest('/edit-capabilities');
-      if(!capabilities.delete_result)throw Error('Atualize a Ponte N1 no Windows para excluir o arquivo do computador.');
+      if(!capabilities.delete_result)throw Error('Atualize a Ponte N1 no Windows para remover o arquivo editado.');
       const response=await fetch(BRIDGE_URL+'/edit-delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job,item,output:target})});
       const data=await response.json();
-      if(!response.ok||!data.deleted)throw Error(data.error||'Exclusão não confirmada');
-      dismissed=null; try {sessionStorage.removeItem('n1-dismissed-result');}catch{}
-      hideResult(); output=null; batchSignature=''; $('edit-batch-results').replaceChildren(); $('edit-batch-results').hidden=true;
-      $('edit-reference-analysis').hidden=true; clearPlan();
-      $('ready-placeholder').textContent='Vídeo editado excluído do computador.';
-      draftDirty=true; localPlan=null; failureMessage='Vídeo editado excluído do computador.';
-      status(failureMessage);
-    } catch(error) {
-      status('Não foi possível excluir: '+error.message);
-    } finally {
-      submitting=false; updateButtons(); schedule();
+      if(!response.ok||!data.deleted)throw Error(data.error||'Remoção não confirmada');
+      dismissed=null;try{sessionStorage.removeItem('n1-dismissed-result');}catch{}
+      hideResult();output=null;batchSignature='';draftDirty=false;localPlan=null;failureMessage='';removed=true;
+    }catch(error){status('Não foi possível remover: '+error.message);}
+    finally{
+      submitting=false;updateButtons();
+      if(removed){await check();if(!output){$('ready-placeholder').textContent='Vídeo editado removido. Original preservado.';status('Vídeo editado removido sem salvar.');}}
+      schedule();
     }
   };
 
