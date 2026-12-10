@@ -166,15 +166,13 @@
     $('edit-video-count').textContent = $('edit-video').files.length ? $('edit-video').files.length+' vídeo(s) selecionado(s). A prévia mostra o primeiro.' : '';
   };
   const engine = $('edit-engine'), instructions = $('edit-instructions');
-  function clearPlan(){ $('edit-plan-summary').hidden=true;$('edit-analysis-request').hidden=true;$('edit-analysis-request-label').hidden=true; }
+  function clearPlan(){ $('edit-plan-summary').hidden=true; }
   instructions.oninput=resetDraft;
   $('edit-video').addEventListener('change',resetDraft);
   function showPlan(plan){
     const summary=$('edit-plan-summary');summary.hidden=false;
     summary.textContent='Plano de edição: '+plan.applied.join('; ')+'. '+plan.warnings.join(' ');
     if(plan.request_type==='reference_intent'){
-      $('edit-analysis-request').value=plan.original_text;$('edit-analysis-request').hidden=false;
-      $('edit-analysis-request-label').hidden=false;
       engine.value=plan.engine;modeChanged();
     }
   }
