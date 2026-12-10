@@ -1,14 +1,14 @@
 import unicodedata
 import re
 
-MAX_INSTRUCTIONS = 2000
+MAX_INSTRUCTIONS = 100000
 UNSUPPORTED = {'trilha', 'sfx', 'broll', 'split'}
 
 PRESETS = {'cinematografico': {'cinema','laranja','zoom','frases','audio','motion','transicoes'}, 'educativo': {'laranja','frases','audio','motion'}, 'premium': {'cinema','laranja','zoom','frases','audio','motion','transicoes'}}
 ALIASES = {'cinema':'cinema','cor laranja':'laranja','laranja':'laranja','sem verde':'laranja','zoom':'zoom','legendas por frases':'frases','audio profissional':'audio','motion graphics':'motion','titulos animados':'motion','transicoes':'transicoes','trilha sonora':'trilha','efeitos sonoros':'sfx','b-roll':'broll','tela dividida':'split'}
 def options(text):
     if not isinstance(text, str) or len(text) > MAX_INSTRUCTIONS:
-        raise ValueError('Use no máximo 2000 caracteres nas instruções.')
+        raise ValueError('Use no máximo 100.000 caracteres nas instruções.')
     text=''.join(c for c in unicodedata.normalize('NFKD',text.lower().strip()) if not unicodedata.combining(c))
     if text in ('','v14','edicao automatica'): return set(PRESETS['cinematografico'])
     result=set()
@@ -31,7 +31,7 @@ def prepare(text,engine='reference',reference_count=0):
     """Plano explícito para uma intenção reconhecida; não é interpretação livre por IA."""
     if engine not in ('basic','custom','reference','professional','remotion'):raise ValueError('Modo de edição inválido.')
     if not isinstance(reference_count,int) or isinstance(reference_count,bool) or not 0<=reference_count<=10:raise ValueError('Quantidade de referências inválida.')
-    if not isinstance(text,str) or len(text)>MAX_INSTRUCTIONS:raise ValueError('Use no máximo 2000 caracteres nas instruções.')
+    if not isinstance(text,str) or len(text)>MAX_INSTRUCTIONS:raise ValueError('Use no máximo 100.000 caracteres nas instruções.')
     folded=''.join(c for c in unicodedata.normalize('NFKD',text.lower()) if not unicodedata.combining(c))
     folded=' '.join(folded.split())
     research=bool(re.search(r'https?://|comando de analise magnetica|busca de referencias|\bbusque\b|\bpesquise\b',folded))
