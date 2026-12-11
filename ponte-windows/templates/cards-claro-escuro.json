@@ -1,0 +1,381 @@
+{
+  "id": "cards-claro-escuro-v1",
+  "name": "Cartões claros/escuros com apresentador em janela e círculo",
+  "runtime": "ffmpeg",
+  "referenceSha256": "ec3a813c20efeb6637c3c7de416e719e8f478186d363fbe79d120944f31f0101",
+  "referenceDuration": 52.567,
+  "palette": {
+    "background": "FAFAF8",
+    "dark": "07170D",
+    "ink": "141914",
+    "accent": "55B66D",
+    "muted": "667068"
+  },
+  "layouts": [
+    "card-light",
+    "card-light",
+    "bubble-dark-right",
+    "card-light",
+    "full",
+    "bubble-light-right",
+    "card-dark",
+    "bubble-light-left",
+    "bubble-dark-right",
+    "bubble-dark-left",
+    "card-light",
+    "bubble-light-right",
+    "bubble-dark-right",
+    "bubble-dark-right"
+  ],
+  "referenceProfile": {
+    "ritmo": 2.55,
+    "saturacao": 0.97,
+    "contraste": 1.1,
+    "zoom_max": 1.0346,
+    "fundo": "0C110D",
+    "destaque": "A06558",
+    "layout": "inteiro",
+    "referencias": [
+      {
+        "arquivo": "SnapInsta.to_AQOWowmc38N03i4wbFUsSZdmpYoUzMcMQP_XEWuXhJWyCSaSKEFbJz0k4_C00S9A-2V1xxfF9gD5pwGYwlwbdmw6_IuWYFb_zSb87pg (1).mp4",
+        "cenas_candidatas": [
+          {
+            "inicio": 0.0,
+            "fim": 3.9,
+            "luz": 176.91,
+            "contraste": 92.18,
+            "saturacao": 30.46,
+            "movimento": 4.58
+          },
+          {
+            "inicio": 3.9,
+            "fim": 6.15,
+            "luz": 37.17,
+            "contraste": 49.97,
+            "saturacao": 58.07,
+            "movimento": 16.81
+          },
+          {
+            "inicio": 6.15,
+            "fim": 7.8,
+            "luz": 107.16,
+            "contraste": 74.1,
+            "saturacao": 51.11,
+            "movimento": 22.59
+          },
+          {
+            "inicio": 7.8,
+            "fim": 9.9,
+            "luz": 177.46,
+            "contraste": 89.86,
+            "saturacao": 30.86,
+            "movimento": 14.18
+          },
+          {
+            "inicio": 9.9,
+            "fim": 11.85,
+            "luz": 32.96,
+            "contraste": 41.83,
+            "saturacao": 72.68,
+            "movimento": 22.16
+          },
+          {
+            "inicio": 11.85,
+            "fim": 15.9,
+            "luz": 182.28,
+            "contraste": 90.89,
+            "saturacao": 27.91,
+            "movimento": 13.44
+          },
+          {
+            "inicio": 15.9,
+            "fim": 18.15,
+            "luz": 114.84,
+            "contraste": 77.64,
+            "saturacao": 51.2,
+            "movimento": 15.83
+          },
+          {
+            "inicio": 18.15,
+            "fim": 20.55,
+            "luz": 59.77,
+            "contraste": 68.16,
+            "saturacao": 81.89,
+            "movimento": 14.0
+          },
+          {
+            "inicio": 20.55,
+            "fim": 23.25,
+            "luz": 232.82,
+            "contraste": 47.71,
+            "saturacao": 5.19,
+            "movimento": 16.06
+          },
+          {
+            "inicio": 23.25,
+            "fim": 26.1,
+            "luz": 51.94,
+            "contraste": 65.01,
+            "saturacao": 64.88,
+            "movimento": 18.46
+          },
+          {
+            "inicio": 26.1,
+            "fim": 29.55,
+            "luz": 235.62,
+            "contraste": 37.41,
+            "saturacao": 7.48,
+            "movimento": 12.69
+          },
+          {
+            "inicio": 29.55,
+            "fim": 33.15,
+            "luz": 25.88,
+            "contraste": 38.79,
+            "saturacao": 65.34,
+            "movimento": 11.58
+          },
+          {
+            "inicio": 33.15,
+            "fim": 34.2,
+            "luz": 183.34,
+            "contraste": 92.31,
+            "saturacao": 28.4,
+            "movimento": 43.29
+          },
+          {
+            "inicio": 34.2,
+            "fim": 35.55,
+            "luz": 165.88,
+            "contraste": 96.65,
+            "saturacao": 39.07,
+            "movimento": 7.6
+          },
+          {
+            "inicio": 35.55,
+            "fim": 39.75,
+            "luz": 34.89,
+            "contraste": 45.29,
+            "saturacao": 73.93,
+            "movimento": 12.16
+          },
+          {
+            "inicio": 39.75,
+            "fim": 41.7,
+            "luz": 102.68,
+            "contraste": 73.95,
+            "saturacao": 52.99,
+            "movimento": 20.15
+          },
+          {
+            "inicio": 41.7,
+            "fim": 48.75,
+            "luz": 178.01,
+            "contraste": 92.68,
+            "saturacao": 28.87,
+            "movimento": 8.09
+          },
+          {
+            "inicio": 48.75,
+            "fim": 52.567,
+            "luz": 38.97,
+            "contraste": 45.26,
+            "saturacao": 60.91,
+            "movimento": 12.21
+          }
+        ],
+        "luminancia_media": 121.18,
+        "contraste_medido": 67.34,
+        "saturacao_medida": 44.87,
+        "sha256": "ec3a813c20efeb6637c3c7de416e719e8f478186d363fbe79d120944f31f0101",
+        "duracao": 52.567,
+        "amostras": 351,
+        "intervalo_amostragem": 0.15,
+        "fundo": "0C110D",
+        "destaque": "A06558",
+        "ritmo": 2.55,
+        "cortes_candidatos": [
+          3.9,
+          6.15,
+          7.8,
+          9.9,
+          11.85,
+          15.9,
+          18.15,
+          20.55,
+          23.25,
+          26.1,
+          29.55,
+          33.15,
+          34.2,
+          35.55,
+          39.75,
+          41.7,
+          48.75
+        ],
+        "mudancas_candidatas": 17,
+        "saturacao": 0.97,
+        "contraste": 1.1,
+        "zoom_max": 1.0346,
+        "layout": "inteiro",
+        "amostras_multiplos_rostos": 0.0,
+        "metodo": "medicoes visuais heuristicas"
+      }
+    ],
+    "cenas_candidatas": [
+      {
+        "inicio": 0.0,
+        "fim": 3.9,
+        "luz": 176.91,
+        "contraste": 92.18,
+        "saturacao": 30.46,
+        "movimento": 4.58
+      },
+      {
+        "inicio": 3.9,
+        "fim": 6.15,
+        "luz": 37.17,
+        "contraste": 49.97,
+        "saturacao": 58.07,
+        "movimento": 16.81
+      },
+      {
+        "inicio": 6.15,
+        "fim": 7.8,
+        "luz": 107.16,
+        "contraste": 74.1,
+        "saturacao": 51.11,
+        "movimento": 22.59
+      },
+      {
+        "inicio": 7.8,
+        "fim": 9.9,
+        "luz": 177.46,
+        "contraste": 89.86,
+        "saturacao": 30.86,
+        "movimento": 14.18
+      },
+      {
+        "inicio": 9.9,
+        "fim": 11.85,
+        "luz": 32.96,
+        "contraste": 41.83,
+        "saturacao": 72.68,
+        "movimento": 22.16
+      },
+      {
+        "inicio": 11.85,
+        "fim": 15.9,
+        "luz": 182.28,
+        "contraste": 90.89,
+        "saturacao": 27.91,
+        "movimento": 13.44
+      },
+      {
+        "inicio": 15.9,
+        "fim": 18.15,
+        "luz": 114.84,
+        "contraste": 77.64,
+        "saturacao": 51.2,
+        "movimento": 15.83
+      },
+      {
+        "inicio": 18.15,
+        "fim": 20.55,
+        "luz": 59.77,
+        "contraste": 68.16,
+        "saturacao": 81.89,
+        "movimento": 14.0
+      },
+      {
+        "inicio": 20.55,
+        "fim": 23.25,
+        "luz": 232.82,
+        "contraste": 47.71,
+        "saturacao": 5.19,
+        "movimento": 16.06
+      },
+      {
+        "inicio": 23.25,
+        "fim": 26.1,
+        "luz": 51.94,
+        "contraste": 65.01,
+        "saturacao": 64.88,
+        "movimento": 18.46
+      },
+      {
+        "inicio": 26.1,
+        "fim": 29.55,
+        "luz": 235.62,
+        "contraste": 37.41,
+        "saturacao": 7.48,
+        "movimento": 12.69
+      },
+      {
+        "inicio": 29.55,
+        "fim": 33.15,
+        "luz": 25.88,
+        "contraste": 38.79,
+        "saturacao": 65.34,
+        "movimento": 11.58
+      },
+      {
+        "inicio": 33.15,
+        "fim": 34.2,
+        "luz": 183.34,
+        "contraste": 92.31,
+        "saturacao": 28.4,
+        "movimento": 43.29
+      },
+      {
+        "inicio": 34.2,
+        "fim": 35.55,
+        "luz": 165.88,
+        "contraste": 96.65,
+        "saturacao": 39.07,
+        "movimento": 7.6
+      },
+      {
+        "inicio": 35.55,
+        "fim": 39.75,
+        "luz": 34.89,
+        "contraste": 45.29,
+        "saturacao": 73.93,
+        "movimento": 12.16
+      },
+      {
+        "inicio": 39.75,
+        "fim": 41.7,
+        "luz": 102.68,
+        "contraste": 73.95,
+        "saturacao": 52.99,
+        "movimento": 20.15
+      },
+      {
+        "inicio": 41.7,
+        "fim": 48.75,
+        "luz": 178.01,
+        "contraste": 92.68,
+        "saturacao": 28.87,
+        "movimento": 8.09
+      },
+      {
+        "inicio": 48.75,
+        "fim": 52.567,
+        "luz": 38.97,
+        "contraste": 45.26,
+        "saturacao": 60.91,
+        "movimento": 12.21
+      }
+    ],
+    "duracao_referencia": 52.567,
+    "luminancia_media": 121.18,
+    "contraste_medido": 67.34,
+    "saturacao_medida": 44.87,
+    "metodo": "medicoes visuais heuristicas por cenas candidatas",
+    "limites": [
+      "Não reproduz efeitos 3D, cenários, pessoas ou falas das referências.",
+      "A primeira referência define a paleta; ritmo, cor e movimento agregam as medições do conjunto."
+    ]
+  }
+}

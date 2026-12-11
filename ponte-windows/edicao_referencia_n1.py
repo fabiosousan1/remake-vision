@@ -17,6 +17,10 @@ def edit(video, references, output, instructions='', profile=None):
     if matched_model(paths):
         print('Referência reconhecida: composição explicativa em camadas.', flush=True)
         return render_infographic(source, paths, target, instructions=instructions, profile=profile)
+    from modelo_cards_n1 import matched_model as cards_model, edit as render_cards
+    if cards_model(paths):
+        print('Referência reconhecida: cartões claros/escuros com apresentador em janela e círculo.', flush=True)
+        return render_cards(source, paths, target, instructions=instructions, profile=profile)
     style=profile if profile is not None else analyze_references(paths)
     print('Referências analisadas: '+str(len(style['referencias'])),flush=True)
     print('Transcrevendo o vídeo bruto...',flush=True)

@@ -122,7 +122,9 @@ def restore_edit_state():
             outputs=[item['output'] for item in items if item['status']=='completed']
             edit_state.update(running=False,finished=True,output=outputs[-1] if outputs else '',error='' if outputs else 'Nenhum vídeo do lote foi concluído.',
                               items=items,total=len(items),completed=len(outputs),job_id=saved.get('job_id',''),
-                              reference_profile=saved.get('reference_profile'),reference_count=saved.get('reference_count',0))
+                              reference_profile=saved.get('reference_profile'),reference_count=saved.get('reference_count',0),
+                              instruction_plan=saved.get('instruction_plan') if isinstance(saved.get('instruction_plan'),dict) else None,
+                              engine=saved.get('engine','reference'),stage=saved.get('stage','concluido'))
             return
         output=Path(saved.get('output') or EDIT_FOLDER)
         if saved.get('running'):
