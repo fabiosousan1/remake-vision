@@ -10,10 +10,19 @@ const isHash=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 function identity(hash){const seen=new Set();while(aliases[hash]&&!seen.has(hash)){seen.add(hash);hash=aliases[hash];}return hash;}
 async function fileHash(file){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),byte=>byte.toString(16).padStart(2,'0')).join('');}
 const feedback=text=>{ $('example-message').textContent=text; $('reels-library-status').textContent=text; };
+function enableReferenceAudio(video){
+  video.defaultMuted=false;video.muted=false;video.volume=1;
+}
+// O evento play não propaga; captura permite pausar também bruto e resultado.
+document.addEventListener('play',event=>{
+  const current=event.target;
+  if(current.tagName!=='VIDEO')return;
+  for(const other of document.querySelectorAll('video'))if(other!==current&&!other.paused)other.pause();
+},true);
 function showReference(file){
   if(referenceURL)URL.revokeObjectURL(referenceURL);
   const video=$('reference-preview');video.pause();video.removeAttribute('src');video.load();video.hidden=!file;
-  if(file){referenceURL=URL.createObjectURL(file);video.src=referenceURL;}
+  if(file){enableReferenceAudio(video);referenceURL=URL.createObjectURL(file);video.src=referenceURL;}
   window.dispatchEvent(new Event('n1-reference-change'));
 }
 $('edit-reference').onchange=()=>showReference($('edit-reference').files[0]);
@@ -76,7 +85,7 @@ function cardFor(row){
   const card=document.createElement('article'),video=document.createElement('video');
   card.className='reel-card';
   card.dataset.referenceKey=identity(row.sha256||row.id);
-  video.controls=true;video.playsInline=true;video.preload='metadata';video.muted=true;
+  video.controls=true;video.playsInline=true;video.preload='metadata';enableReferenceAudio(video);
   video.setAttribute('aria-label','Prévia de '+(row.title||row.file?.name||row.name));
   if(row.file){const url=URL.createObjectURL(row.file);galleryURLs.push(url);video.src=url;}
   else {video.crossOrigin='anonymous';video.src=BRIDGE_URL+row.url;card.dataset.localReference=row.id;}
@@ -120,7 +129,7 @@ async function renderExamples(){
   if(version!==renderVersion)return;
   const rows=uniqueReferences([...localRows.filter(row=>!row.format||['Reels','Vídeo'].includes(row.format)),...stored]);
   galleryURLs.forEach(url=>URL.revokeObjectURL(url));galleryURLs=[];
-  const root=$('example-gallery');root.replaceChildren();
+  const root=$('example-gallery');for(const video of root.querySelectorAll('video'))video.pause();root.replaceChildren();
   if($('example-filter').value==='Reels'){
     for(const goal of goals){
       const heading=document.createElement('h3');heading.textContent=goal==='Geral'?'Outras referências de Reels':goal==='Alcance / viral'?'Reels para referência viral':'Reels para '+goal.toLowerCase();
