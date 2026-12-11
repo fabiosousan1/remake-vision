@@ -2,10 +2,10 @@ import unicodedata
 import re
 
 MAX_INSTRUCTIONS = 100000
-UNSUPPORTED = {'trilha', 'sfx', 'broll', 'split'}
+UNSUPPORTED = {'broll', 'split'}
 
 PRESETS = {'cinematografico': {'cinema','laranja','zoom','frases','audio','motion','transicoes'}, 'educativo': {'laranja','frases','audio','motion'}, 'premium': {'cinema','laranja','zoom','frases','audio','motion','transicoes'}}
-ALIASES = {'cinema':'cinema','cor laranja':'laranja','laranja':'laranja','sem verde':'laranja','zoom':'zoom','legendas por frases':'frases','audio profissional':'audio','motion graphics':'motion','titulos animados':'motion','transicoes':'transicoes','trilha sonora':'trilha','efeitos sonoros':'sfx','b-roll':'broll','tela dividida':'split'}
+ALIASES = {'cinema':'cinema','cor laranja':'laranja','laranja':'laranja','sem verde':'laranja','zoom':'zoom','legendas por frases':'frases','audio profissional':'audio','motion graphics':'motion','titulos animados':'motion','transicoes':'transicoes','musica':'trilha','musica de fundo':'trilha','musica suave':'musica_suave','musica energetica':'musica_energetica','musica cinematografica':'musica_cinematografica','trilha sonora':'trilha','efeitos sonoros':'sfx','b-roll':'broll','tela dividida':'split'}
 def options(text):
     if not isinstance(text, str) or len(text) > MAX_INSTRUCTIONS:
         raise ValueError('Use no máximo 100.000 caracteres nas instruções.')
@@ -18,16 +18,19 @@ def options(text):
         if part in PRESETS: result.update(PRESETS[part])
         elif part in ALIASES: result.add(ALIASES[part])
         else: raise ValueError('Comando desconhecido: '+part+'. Use: '+', '.join([*PRESETS,*ALIASES]))
+    if result & {'musica_suave','musica_energetica','musica_cinematografica'}:result.add('trilha')
     return result
 
 def validate(text):
     result = options(text)
     if result & UNSUPPORTED:
-        raise ValueError('Trilha sonora, efeitos sonoros, B-roll e tela dividida ainda não estão integrados. Use cinematografico, educativo, premium, zoom, motion graphics ou legendas por frases.')
+        raise ValueError('B-roll e tela dividida ainda não estão integrados. Use cinematografico, educativo, premium, zoom, motion graphics ou legendas por frases.')
+    if len(result & {'musica_suave','musica_energetica','musica_cinematografica'})>1:
+        raise ValueError('Escolha apenas um estilo de música.')
     return result
 
 
-def prepare(text,engine='reference',reference_count=0):
+def prepare(text,engine='reference',reference_count=0,audio=None):
     """Plano explícito para uma intenção reconhecida; não é interpretação livre por IA."""
     if engine not in ('basic','custom','reference','professional','remotion'):raise ValueError('Modo de edição inválido.')
     if not isinstance(reference_count,int) or isinstance(reference_count,bool) or not 0<=reference_count<=10:raise ValueError('Quantidade de referências inválida.')
@@ -43,7 +46,7 @@ def prepare(text,engine='reference',reference_count=0):
         if not intent:raise
         if not reference_count:raise ValueError('Selecione pelo menos um MP4 de referência para analisar e editar. Links devem ser usados na aba Captação de referências.')
         if engine not in ('custom','reference','professional'):raise ValueError('Escolha Editar com referência ou Profissional em camadas para esse pedido.')
-        unsupported=[word for word in ('trilha sonora','efeitos sonoros','b-roll','tela dividida','3d','clonar') if re.search(r'\b'+re.escape(word)+r'\b',folded) and not re.search(r'\b(?:sem|nao (?:use|aplique|adicione|gere|gerar))\s+'+re.escape(word),folded)]
+        unsupported=[word for word in ('b-roll','tela dividida','3d','clonar') if re.search(r'\b'+re.escape(word)+r'\b',folded) and not re.search(r'\b(?:sem|nao (?:use|aplique|adicione|gere|gerar))\s+'+re.escape(word),folded)]
         if unsupported:raise ValueError('O pedido inclui recursos sem integração automática: '+', '.join(unsupported)+'. Use os ajustes disponíveis ou gere o comando completo em Captação de referências.')
         if re.search(r'\bsem (?:o |as )?(?:legendas|audio)\b',folded):raise ValueError('Este modo preserva a fala e gera legendas. A remoção de áudio ou legendas não está integrada a esse plano.')
         engine='professional' if engine=='professional' else 'reference'
@@ -55,11 +58,27 @@ def prepare(text,engine='reference',reference_count=0):
         if re.search(r'\bsem (?:transicoes|fade)\b',folded):opts.discard('transicoes')
         if re.search(r'\bsem (?:ajustar|normalizar|alterar) (?:o )?audio\b',folded):opts.discard('audio')
         if ('laranja' in folded and not re.search(r'\bsem (?:a cor )?laranja\b',folded)) or 'sem verde' in folded:opts.add('laranja')
-        names={'cinema':'cinema','laranja':'laranja','zoom':'zoom','frases':'legendas por frases','audio':'audio profissional','motion':'motion graphics','transicoes':'transicoes'}
+        if re.search(r'\b(?:trilha sonora|musica)\b',folded) and not re.search(r'\bsem (?:trilha sonora|musica)\b',folded):opts.add('trilha')
+        if 'efeitos sonoros' in folded and 'sem efeitos sonoros' not in folded:opts.add('sfx')
+        for style in ('suave','energetica','cinematografica'):
+            if 'musica '+style in folded and 'trilha' in opts:opts.add('musica_'+style)
+        names={'cinema':'cinema','laranja':'laranja','zoom':'zoom','frases':'legendas por frases','audio':'audio profissional','motion':'motion graphics','transicoes':'transicoes','trilha':'trilha sonora','sfx':'efeitos sonoros','musica_suave':'musica suave','musica_energetica':'musica energetica','musica_cinematografica':'musica cinematografica'}
         canonical=', '.join(names[key] for key in sorted(opts))
         opts=validate(canonical);kind='reference_intent'
         warnings=['O pedido foi convertido no plano abaixo; o texto livre não é executado integralmente por IA.',
                   'A análise mede cor, ritmo visual e composição. Não reconstrói automaticamente todos os cortes, fontes ou efeitos da referência.']
+    if audio is not None:
+        from sonorizacao_n1 import audio_controls
+        controls=audio_controls(audio)
+        if engine in ('basic','remotion') and (controls['music'] or controls['sfx']):
+            raise ValueError('Use Personalizado, Editar com referência ou Profissional para ativar música e efeitos.')
+        opts-={'trilha','sfx','musica_suave','musica_energetica','musica_cinematografica'}
+        if engine in ('reference','professional') and 'laranja' not in folded and 'sem verde' not in folded:opts.discard('laranja')
+        if controls['music']:opts.update({'trilha','musica_'+controls['style']})
+        if controls['sfx']:opts.add('sfx')
+        names={'cinema':'cinema','laranja':'laranja','zoom':'zoom','frases':'legendas por frases','audio':'audio profissional','motion':'motion graphics','transicoes':'transicoes','trilha':'trilha sonora','sfx':'efeitos sonoros','musica_suave':'musica suave','musica_energetica':'musica energetica','musica_cinematografica':'musica cinematografica'}
+        canonical=', '.join(names[key] for key in sorted(opts))
+    if audio is not None and engine in ('basic','remotion'):canonical=''
     if engine in ('reference','professional') and not reference_count:raise ValueError('Selecione pelo menos um MP4 de referência.')
     if engine in ('basic','remotion') and text:raise ValueError('Os ajustes deste campo são usados nos modos personalizado e com referência.')
     if engine=='reference':
@@ -71,4 +90,5 @@ def prepare(text,engine='reference',reference_count=0):
         warnings.append('Este modo mantém a duração e não copia os cortes do vídeo de referência.')
     elif engine=='professional':applied=['Modelo em duas janelas com bruto e edição sincronizados','Paleta e ciclo visual da referência','Legendas, fonte local e grafismos do modelo']
     else:applied=['Executar os comandos de edição disponíveis no modo selecionado']
-    return {'engine':engine,'instructions':canonical,'request_type':kind,'applied':applied,'warnings':warnings,'original_text':text}
+    from sonorizacao_n1 import describe_audio
+    return describe_audio({'engine':engine,'instructions':canonical,'request_type':kind,'applied':applied,'warnings':warnings,'original_text':text})

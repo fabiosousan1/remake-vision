@@ -71,6 +71,11 @@ def main():
             edit(source,target,subtitle=not a.sem_legendas)
         else:
             subprocess.run([sys.executable,str(root/"editor_n1_v14.py"),str(source),str(target),"--instructions",a.instructions],check=True)
+        if a.task=='edicao':
+            from instrucoes_n1 import prepare
+            from sonorizacao_n1 import apply_audio
+            sound_plan=prepare(a.instructions,a.engine,len(a.reference))
+            apply_audio(target,sound_plan['instructions'])
         from midia_n1 import probe
         probe(target)
         effective_engine=a.engine if a.task=='edicao' else 'basic' if a.task=='cortes' else 'ffmpeg'

@@ -1,0 +1,357 @@
+{
+  "id": "infografico-azul-amarelo-v1",
+  "name": "Explicativo com cartões e diagramas · azul e amarelo",
+  "referenceSha256": "72f6cc1df3ae90505d6acd6658d4c447f8e0e1c3fe280c26fc99ba91bf9f647f",
+  "palette": {
+    "background": "061F35",
+    "card": "FFFFFF",
+    "ink": "102436",
+    "accent": "FFCB24",
+    "muted": "A6BED2",
+    "blue": "143D69"
+  },
+  "sourceScenes": [
+    {
+      "anchor": "você está usando",
+      "kind": "question",
+      "label": "CONTEÚDO COM IA",
+      "title": "Você está usando a IA do jeito errado?",
+      "detail": "O pedido muda o resultado."
+    },
+    {
+      "anchor": "e talvez",
+      "kind": "headline",
+      "label": "O SINAL",
+      "title": "Seu Instagram não cresce?",
+      "detail": "Antes de publicar, reveja o contexto."
+    },
+    {
+      "anchor": "me responde",
+      "kind": "quote",
+      "label": "PEDIDO GENÉRICO",
+      "title": "Crie um conteúdo para o meu Instagram.",
+      "detail": "Você já fez esse pedido?"
+    },
+    {
+      "anchor": "publicou",
+      "kind": "flow",
+      "label": "PUBLICOU. E DEPOIS?",
+      "title": "O conteúdo gerou interesse?",
+      "items": [
+        "Comentários",
+        "Compartilhamentos",
+        "Novos seguidores"
+      ]
+    },
+    {
+      "anchor": "o problema",
+      "kind": "headline",
+      "label": "O DIAGNÓSTICO",
+      "title": "O problema não é a IA.",
+      "detail": "É pedir conteúdo sem contexto."
+    },
+    {
+      "anchor": "sem entender",
+      "kind": "flow",
+      "label": "ANTES DO CONTEÚDO",
+      "title": "A IA precisa entender",
+      "items": [
+        "Quem você é",
+        "Seu público",
+        "Seu objetivo"
+      ]
+    },
+    {
+      "anchor": "em vez",
+      "kind": "compare",
+      "label": "MUDE O PEDIDO",
+      "title": "Quantidade não substitui contexto.",
+      "items": [
+        "Crie 5 posts.",
+        "Analise meu público."
+      ]
+    },
+    {
+      "anchor": "analise as",
+      "kind": "checklist",
+      "label": "1 · ENTENDA O PÚBLICO",
+      "title": "Comece pela dúvida real.",
+      "items": [
+        "Principais dificuldades",
+        "Dúvidas não respondidas",
+        "O que ele evita perguntar"
+      ]
+    },
+    {
+      "anchor": "transforme isso",
+      "kind": "flow",
+      "label": "2 · ESTRUTURE O ROTEIRO",
+      "title": "Um roteiro de 30 segundos",
+      "items": [
+        "Abertura",
+        "Dica prática",
+        "Ação"
+      ]
+    },
+    {
+      "anchor": "com uma abertura",
+      "kind": "question",
+      "label": "A ABERTURA",
+      "title": "O que faz alguém querer continuar?",
+      "detail": "Desperte curiosidade."
+    },
+    {
+      "anchor": "é uma dica",
+      "kind": "checklist",
+      "label": "3 · ENTREGUE VALOR",
+      "title": "Uma dica para aplicar hoje.",
+      "items": [
+        "Ajude a resolver um problema",
+        "Mostre um próximo passo"
+      ]
+    },
+    {
+      "anchor": "percebeu",
+      "kind": "compare",
+      "label": "A DIFERENÇA",
+      "title": "Criar conteúdo é só o começo.",
+      "items": [
+        "Apenas produzir",
+        "Dar vontade de assistir"
+      ]
+    },
+    {
+      "anchor": "se você quer",
+      "kind": "flow",
+      "label": "COLOQUE EM PRÁTICA",
+      "title": "Use a IA com uma direção clara.",
+      "items": [
+        "Contexto",
+        "Conteúdo",
+        "Interesse"
+      ]
+    },
+    {
+      "anchor": "me segue",
+      "kind": "headline",
+      "label": "O PRÓXIMO PASSO",
+      "title": "Aprenda na prática.",
+      "detail": "Me segue aqui."
+    }
+  ],
+  "referenceProfile": {
+    "ritmo": 6.0,
+    "saturacao": 1.139,
+    "contraste": 1.079,
+    "zoom_max": 1.0303,
+    "fundo": "0C1730",
+    "destaque": "E08966",
+    "layout": "inteiro",
+    "referencias": [
+      {
+        "arquivo": "SnapInsta.to_AQOry5KWyd5bes2h3vkA7FcZkFGcG1MOflTsrOWYvoq-pB0mERFjfSllk8pzUjFjqMFXh2pzLTY4NKHqPHHW51zIv3pgCK2caeU_DX3dCg.mp4",
+        "cenas_candidatas": [
+          {
+            "inicio": 0.0,
+            "fim": 0.253,
+            "luz": 81.36,
+            "contraste": 61.5,
+            "saturacao": 141.72,
+            "movimento": 0.0
+          },
+          {
+            "inicio": 0.253,
+            "fim": 6.837,
+            "luz": 97.55,
+            "contraste": 78.83,
+            "saturacao": 138.52,
+            "movimento": 10.42
+          },
+          {
+            "inicio": 6.837,
+            "fim": 26.842,
+            "luz": 66.06,
+            "contraste": 55.8,
+            "saturacao": 165.77,
+            "movimento": 7.91
+          },
+          {
+            "inicio": 26.842,
+            "fim": 31.653,
+            "luz": 117.03,
+            "contraste": 85.33,
+            "saturacao": 114.52,
+            "movimento": 11.57
+          },
+          {
+            "inicio": 31.653,
+            "fim": 73.181,
+            "luz": 64.78,
+            "contraste": 56.58,
+            "saturacao": 160.6,
+            "movimento": 7.83
+          },
+          {
+            "inicio": 73.181,
+            "fim": 78.499,
+            "luz": 89.7,
+            "contraste": 54.34,
+            "saturacao": 105.51,
+            "movimento": 11.08
+          },
+          {
+            "inicio": 78.499,
+            "fim": 121.547,
+            "luz": 64.26,
+            "contraste": 56.38,
+            "saturacao": 164.62,
+            "movimento": 8.1
+          },
+          {
+            "inicio": 121.547,
+            "fim": 126.358,
+            "luz": 91.83,
+            "contraste": 54.68,
+            "saturacao": 106.6,
+            "movimento": 13.58
+          },
+          {
+            "inicio": 126.358,
+            "fim": 141.551,
+            "luz": 66.44,
+            "contraste": 55.61,
+            "saturacao": 165.93,
+            "movimento": 8.05
+          },
+          {
+            "inicio": 141.551,
+            "fim": 151.933,
+            "luz": 90.06,
+            "contraste": 53.13,
+            "saturacao": 106.73,
+            "movimento": 10.39
+          }
+        ],
+        "luminancia_media": 71.53,
+        "contraste_medido": 57.83,
+        "saturacao_medida": 153.19,
+        "sha256": "72f6cc1df3ae90505d6acd6658d4c447f8e0e1c3fe280c26fc99ba91bf9f647f",
+        "duracao": 151.933,
+        "amostras": 600,
+        "intervalo_amostragem": 0.253,
+        "fundo": "0C1730",
+        "destaque": "E08966",
+        "ritmo": 6.0,
+        "cortes_candidatos": [
+          0.253,
+          6.837,
+          26.842,
+          31.653,
+          73.181,
+          78.499,
+          121.547,
+          126.358,
+          141.551
+        ],
+        "mudancas_candidatas": 9,
+        "saturacao": 1.139,
+        "contraste": 1.079,
+        "zoom_max": 1.0303,
+        "layout": "inteiro",
+        "amostras_multiplos_rostos": 0.0,
+        "metodo": "medicoes visuais heuristicas"
+      }
+    ],
+    "cenas_candidatas": [
+      {
+        "inicio": 0.0,
+        "fim": 0.253,
+        "luz": 81.36,
+        "contraste": 61.5,
+        "saturacao": 141.72,
+        "movimento": 0.0
+      },
+      {
+        "inicio": 0.253,
+        "fim": 6.837,
+        "luz": 97.55,
+        "contraste": 78.83,
+        "saturacao": 138.52,
+        "movimento": 10.42
+      },
+      {
+        "inicio": 6.837,
+        "fim": 26.842,
+        "luz": 66.06,
+        "contraste": 55.8,
+        "saturacao": 165.77,
+        "movimento": 7.91
+      },
+      {
+        "inicio": 26.842,
+        "fim": 31.653,
+        "luz": 117.03,
+        "contraste": 85.33,
+        "saturacao": 114.52,
+        "movimento": 11.57
+      },
+      {
+        "inicio": 31.653,
+        "fim": 73.181,
+        "luz": 64.78,
+        "contraste": 56.58,
+        "saturacao": 160.6,
+        "movimento": 7.83
+      },
+      {
+        "inicio": 73.181,
+        "fim": 78.499,
+        "luz": 89.7,
+        "contraste": 54.34,
+        "saturacao": 105.51,
+        "movimento": 11.08
+      },
+      {
+        "inicio": 78.499,
+        "fim": 121.547,
+        "luz": 64.26,
+        "contraste": 56.38,
+        "saturacao": 164.62,
+        "movimento": 8.1
+      },
+      {
+        "inicio": 121.547,
+        "fim": 126.358,
+        "luz": 91.83,
+        "contraste": 54.68,
+        "saturacao": 106.6,
+        "movimento": 13.58
+      },
+      {
+        "inicio": 126.358,
+        "fim": 141.551,
+        "luz": 66.44,
+        "contraste": 55.61,
+        "saturacao": 165.93,
+        "movimento": 8.05
+      },
+      {
+        "inicio": 141.551,
+        "fim": 151.933,
+        "luz": 90.06,
+        "contraste": 53.13,
+        "saturacao": 106.73,
+        "movimento": 10.39
+      }
+    ],
+    "duracao_referencia": 151.933,
+    "luminancia_media": 71.53,
+    "contraste_medido": 57.83,
+    "saturacao_medida": 153.19,
+    "metodo": "medicoes visuais heuristicas por cenas candidatas",
+    "limites": [
+      "Não reproduz efeitos 3D, cenários, pessoas ou falas das referências.",
+      "A primeira referência define a paleta; ritmo, cor e movimento agregam as medições do conjunto."
+    ]
+  }
+}

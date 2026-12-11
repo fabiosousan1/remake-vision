@@ -151,7 +151,8 @@ def edit_capabilities():
     professional_missing=custom_missing+([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])
     for resource in ('node_modules/@remotion/fonts/package.json','node_modules/@remotion/media/package.json','public/fonts/Montserrat.ttf','templates/comparacao-profissional.json'):
         if not (root/'remotion'/resource).is_file():professional_missing.append(resource)
-    return {'api_version':2,'instruction_plan':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
+    from modelos_referencia_n1 import public_models
+    return {'scene_models':public_models(not custom_missing,not professional_missing),'api_version':2,'instruction_plan':True,'audio_mixing':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
             'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
             'presets': list(PRESETS),'remotion_version':remotion_version,
             'missing': {'basic': missing, 'custom': custom_missing,
@@ -178,12 +179,17 @@ def batch_worker(batch):
     assets=batch['videos']+batch['references'];profile_path=None
     try:
         if batch['references']:
-            from estilo_referencia_n1 import analyze_references
-            profile=analyze_references([asset['path'] for asset in batch['references']])
+            from modelos_referencia_n1 import analyze_batch
+            profile=analyze_batch([asset['path'] for asset in batch['references']],batch['engine'])
+            from modelos_referencia_n1 import annotate_profile
+            profile=annotate_profile(profile,batch['engine'])
             for measured,asset in zip(profile['referencias'],batch['references']):measured['arquivo']=asset['name']
             profile_path=EDIT_FOLDER/('perfil_'+str(time.time_ns())+'.json')
             profile_path.write_text(json.dumps(profile,ensure_ascii=False,indent=2),encoding='utf-8')
             with edit_lock:
+                if profile.get('scene_model') and edit_state.get('instruction_plan'):
+                    from modelos_referencia_n1 import describe_plan
+                    edit_state['instruction_plan']=describe_plan(edit_state['instruction_plan'],profile['referencias'][0]['sha256'])
                 edit_state.update(reference_profile=profile,stage='editando');save_edit_state()
         for index,asset in enumerate(batch['videos']):
             target=EDIT_FOLDER/('editado_'+str(time.time_ns())+'.mp4')
@@ -191,8 +197,10 @@ def batch_worker(batch):
                 edit_state['items'][index]['status']='running';edit_state['current']=index+1;save_edit_state()
             try:
                 log=render_edit(asset['path'],target,batch['engine'],batch['instructions'],[r['path'] for r in batch['references']],profile_path)
+                from modelos_referencia_n1 import scene_details
+                details=scene_details(target)
                 with edit_lock:
-                    edit_state['items'][index].update(status='completed',output=str(target),log=str(log),error='')
+                    edit_state['items'][index].update(status='completed',output=str(target),log=str(log),error='',scene_plan=details)
                     edit_state['completed']+=1;edit_state['output']=str(target);save_edit_state()
             except Exception as exc:
                 with edit_lock:
@@ -332,7 +340,9 @@ class EditorHandler(Handler):
                 payload=json.loads(self.rfile.read(length))
                 if not isinstance(payload,dict):raise ValueError('Plano inválido.')
                 from instrucoes_n1 import prepare
-                return self.reply(200,prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0)))
+                from modelos_referencia_n1 import describe_plan
+                plan=prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0),audio=payload.get('audio'))
+                return self.reply(200,describe_plan(plan,payload.get('reference_sha256')))
             except (ValueError,TypeError) as error:return self.reply(422,{'error':str(error)})
         if pathname=='/reference-jobs':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})

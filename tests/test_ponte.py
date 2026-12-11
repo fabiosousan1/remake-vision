@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1] / 'ponte-windows'
 sys.path.insert(0, str(ROOT))
-from instrucoes_n1 import options, validate,prepare
+from instrucoes_n1 import options, validate,prepare,MAX_INSTRUCTIONS
 
 
 class InstructionsTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class InstructionsTests(unittest.TestCase):
         self.assertIn('frases', validate('educativo; zoom, legendas por frases'))
 
     def test_rejects_unknown_unsupported_and_oversized(self):
-        for text in ('comando inventado', 'premium, trilha sonora', 'efeitos sonoros', 'b-roll', 'tela dividida', 'x' * 2001):
+        for text in ('comando inventado', 'premium, b-roll', 'b-roll', 'tela dividida', 'x' * (MAX_INSTRUCTIONS+1)):
             with self.subTest(text=text[:40]), self.assertRaises(ValueError):
                 validate(text)
 
@@ -192,9 +192,9 @@ class BridgeTests(unittest.TestCase):
 
     def test_invalid_instructions_never_start_upload(self):
         existing = set(self.bridge.EDIT_FOLDER.iterdir())
-        for instructions in ('trilha sonora', 'b-roll', 'comando desconhecido', 'x' * 2001):
+        for instructions in ('tela dividida', 'b-roll', 'comando desconhecido', 'x' * (MAX_INSTRUCTIONS+1)):
             code, _ = self.request('POST', '/edit?engine=custom', b'fake mp4', {'Content-Type': 'video/mp4', 'X-Edit-Instructions': quote(instructions)})
-            self.assertEqual(code, 422)
+            self.assertEqual(code, 431 if len(quote(instructions)) > 65536 else 422)
             self.assertFalse(self.bridge.edit_state['running'])
         self.assertEqual(set(self.bridge.EDIT_FOLDER.iterdir()), existing)
 

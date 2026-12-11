@@ -68,7 +68,7 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(validate_batch(valid,self.store)['videos'][0]['id'],video['id'])
         self.assertEqual(validate_batch({**valid,'engine':'professional'},self.store)['engine'],'professional')
         with self.assertRaises(ValueError):validate_batch({**valid,'engine':'professional','references':[]},self.store)
-        for modified in [{'references':[]},{'references':[video['id']]},{'instructions':'trilha sonora'},
+        for modified in [{'references':[]},{'references':[video['id']]},{'instructions':'b-roll'},
                          {'videos':[video['id']]*31},{'references':[reference['id']]*11},
                          {'videos':[video['id'],video['id']]},{'engine':'basic'}]:
             with self.subTest(modified=modified),self.assertRaises(ValueError):validate_batch({**valid,**modified},self.store)
