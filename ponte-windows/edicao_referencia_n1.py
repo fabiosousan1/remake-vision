@@ -13,6 +13,11 @@ def edit(video, references, output, instructions='', profile=None):
     instructions=prepare(instructions,'reference',len(paths))['instructions']
     if not paths:raise ValueError('Selecione uma referência antes de editar.')
     if target in paths:raise ValueError('A saída não pode substituir uma referência.')
+    from instrucoes_n1 import validate
+    opts=validate(instructions)
+    if 'camadas' in opts:
+        from modelo_camadas_n1 import edit as render_layers
+        return render_layers(source,paths,target,instructions=instructions,profile=profile,preview='previa' in opts)
     from modelo_infografico_n1 import matched_model, edit as render_infographic
     if matched_model(paths):
         print('Referência reconhecida: composição explicativa em camadas.', flush=True)

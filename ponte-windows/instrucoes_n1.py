@@ -1,11 +1,18 @@
 import unicodedata
 import re
+from estilos_visuais_n1 import VISUAL_ALIASES,VISUAL_NAMES,VISUAL_KEYS,configuration
 
 MAX_INSTRUCTIONS = 100000
 UNSUPPORTED = {'broll', 'split'}
 
 PRESETS = {'cinematografico': {'cinema','laranja','zoom','frases','audio','motion','transicoes'}, 'educativo': {'laranja','frases','audio','motion'}, 'premium': {'cinema','laranja','zoom','frases','audio','motion','transicoes'}}
-ALIASES = {'cinema':'cinema','cor laranja':'laranja','laranja':'laranja','sem verde':'laranja','zoom':'zoom','legendas por frases':'frases','audio profissional':'audio','motion graphics':'motion','titulos animados':'motion','transicoes':'transicoes','musica':'trilha','musica de fundo':'trilha','musica suave':'musica_suave','musica energetica':'musica_energetica','musica cinematografica':'musica_cinematografica','trilha sonora':'trilha','efeitos sonoros':'sfx','b-roll':'broll','tela dividida':'split'}
+ALIASES = {'cinema':'cinema','cor laranja':'laranja','laranja':'laranja','sem verde':'laranja','zoom':'zoom','legendas por frases':'frases','audio profissional':'audio','motion graphics':'motion','titulos animados':'motion','transicoes':'transicoes','musica':'trilha','musica de fundo':'trilha','musica suave':'musica_suave','musica energetica':'musica_energetica','musica cinematografica':'musica_cinematografica','trilha sonora':'trilha','efeitos sonoros':'sfx','b-roll':'broll','tela dividida':'split','camadas avancadas':'camadas','previa de 12 segundos':'previa'}
+ALIASES.update(VISUAL_ALIASES)
+NAMES={'cinema':'cinema','laranja':'laranja','zoom':'zoom','frases':'legendas por frases','audio':'audio profissional','motion':'motion graphics','transicoes':'transicoes','trilha':'trilha sonora','sfx':'efeitos sonoros','musica_suave':'musica suave','musica_energetica':'musica energetica','musica_cinematografica':'musica cinematografica','camadas':'camadas avancadas','previa':'previa de 12 segundos',**VISUAL_NAMES}
+
+def canonical_options(opts):
+    return ', '.join(NAMES[key] for key in sorted(opts))
+
 def options(text):
     if not isinstance(text, str) or len(text) > MAX_INSTRUCTIONS:
         raise ValueError('Use no máximo 100.000 caracteres nas instruções.')
@@ -27,10 +34,11 @@ def validate(text):
         raise ValueError('B-roll e tela dividida ainda não estão integrados. Use cinematografico, educativo, premium, zoom, motion graphics ou legendas por frases.')
     if len(result & {'musica_suave','musica_energetica','musica_cinematografica'})>1:
         raise ValueError('Escolha apenas um estilo de música.')
+    configuration(result)
     return result
 
 
-def prepare(text,engine='reference',reference_count=0,audio=None):
+def prepare(text,engine='reference',reference_count=0,audio=None,visual=None):
     """Plano explícito para uma intenção reconhecida; não é interpretação livre por IA."""
     if engine not in ('basic','custom','reference','professional','remotion'):raise ValueError('Modo de edição inválido.')
     if not isinstance(reference_count,int) or isinstance(reference_count,bool) or not 0<=reference_count<=10:raise ValueError('Quantidade de referências inválida.')
@@ -62,11 +70,22 @@ def prepare(text,engine='reference',reference_count=0,audio=None):
         if 'efeitos sonoros' in folded and 'sem efeitos sonoros' not in folded:opts.add('sfx')
         for style in ('suave','energetica','cinematografica'):
             if 'musica '+style in folded and 'trilha' in opts:opts.add('musica_'+style)
-        names={'cinema':'cinema','laranja':'laranja','zoom':'zoom','frases':'legendas por frases','audio':'audio profissional','motion':'motion graphics','transicoes':'transicoes','trilha':'trilha sonora','sfx':'efeitos sonoros','musica_suave':'musica suave','musica_energetica':'musica energetica','musica_cinematografica':'musica cinematografica'}
-        canonical=', '.join(names[key] for key in sorted(opts))
+        for command,token in VISUAL_ALIASES.items():
+            if command in folded:opts.add(token)
+        if 'camadas avancadas' in folded:opts.add('camadas')
+        if 'previa de 12 segundos' in folded:opts.add('previa')
+        names=NAMES
+        canonical=canonical_options(opts)
         opts=validate(canonical);kind='reference_intent'
         warnings=['O pedido foi convertido no plano abaixo; o texto livre não é executado integralmente por IA.',
                   'A análise mede cor, ritmo visual e composição. Não reconstrói automaticamente todos os cortes, fontes ou efeitos da referência.']
+    if visual is not None:
+        from estilos_visuais_n1 import controls,CAPTIONS,MOTIONS
+        chosen=controls(visual)
+        opts-=VISUAL_KEYS
+        opts.add(CAPTIONS[chosen['caption']]['token'])
+        if 'token' in MOTIONS[chosen['motion']]:opts.add(MOTIONS[chosen['motion']]['token'])
+        canonical=canonical_options(opts)
     if audio is not None:
         from sonorizacao_n1 import audio_controls
         controls=audio_controls(audio)
@@ -76,11 +95,14 @@ def prepare(text,engine='reference',reference_count=0,audio=None):
         if engine in ('reference','professional') and 'laranja' not in folded and 'sem verde' not in folded:opts.discard('laranja')
         if controls['music']:opts.update({'trilha','musica_'+controls['style']})
         if controls['sfx']:opts.add('sfx')
-        names={'cinema':'cinema','laranja':'laranja','zoom':'zoom','frases':'legendas por frases','audio':'audio profissional','motion':'motion graphics','transicoes':'transicoes','trilha':'trilha sonora','sfx':'efeitos sonoros','musica_suave':'musica suave','musica_energetica':'musica energetica','musica_cinematografica':'musica cinematografica'}
-        canonical=', '.join(names[key] for key in sorted(opts))
+        names=NAMES
+        canonical=canonical_options(opts)
     if audio is not None and engine in ('basic','remotion'):canonical=''
     if engine in ('reference','professional') and not reference_count:raise ValueError('Selecione pelo menos um MP4 de referência.')
     if engine in ('basic','remotion') and text:raise ValueError('Os ajustes deste campo são usados nos modos personalizado e com referência.')
+    if opts & VISUAL_KEYS and 'camadas' not in opts:raise ValueError('Os estilos visuais precisam de Camadas avançadas para este modelo.')
+    if 'camadas' in opts and (engine!='reference' or reference_count!=1):raise ValueError('Camadas avançadas precisam do modo com referência e de um único MP4 de referência.')
+    if 'previa' in opts and 'camadas' not in opts:raise ValueError('A prévia curta precisa das camadas avançadas.')
     if engine=='reference':
         applied=['Analisar os MP4s de referência: paleta, contraste, ritmo visual e composição','Legendas sincronizadas e fala original preservada']
         if opts&{'zoom','cinema'}:applied.append('Zoom suave com cadência adaptada')

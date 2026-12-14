@@ -6,9 +6,9 @@ const path = require('node:path');
 
 function setup({state = {}, capabilities, post, storage, plan} = {}) {
   const elements = new Map(), timers = new Map(), requests = [], events = {},planRequests=[];
-  const makeElement=()=>({value:'',files:[],style:{},hidden:true,disabled:false,textContent:'',children:[],
-    pause(){},load(){},removeAttribute(name){delete this[name];},replaceChildren(...children){this.children=children;},
-    append(...children){this.children.push(...children);},add(){},click(){},remove(){},showModal(){this.open=true;},close(){this.open=false;}});
+  const makeElement=()=>({value:'',files:[],style:{},dataset:{},checked:false,hidden:true,disabled:false,textContent:'',children:[],
+    pause(){},load(){},setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];},replaceChildren(...children){this.children=children;},
+    dispatchEvent(event){this["on"+event.type]?.(event);},addEventListener(){},append(...children){this.children.push(...children);},add(){},click(){},remove(){},showModal(){this.open=true;},close(){this.open=false;}});
   const element = id => {
     if (!elements.has(id)) elements.set(id,makeElement());
     return elements.get(id);
@@ -16,9 +16,9 @@ function setup({state = {}, capabilities, post, storage, plan} = {}) {
   element('edit-engine').value = 'custom';
   const data = new Map(Object.entries(storage || {}));
   const context = {
-    $: element, BRIDGE_URL: 'http://bridge', console, Option: function() {},
+    $: element, Event: function(type){this.type=type;}, BRIDGE_URL: 'http://bridge', console, Option: function() {},
     localStorage: {getItem: key => data.get(key), setItem: (key, value) => data.set(key, value)},
-    document: {addEventListener() {}, hidden: false, body: {appendChild() {}}, createElement: makeElement},
+    document: {querySelector(){return null;},addEventListener() {}, hidden: false, body: {appendChild() {}}, createElement: makeElement},
     window: {addEventListener: (name, fn) => events[name] = fn},
     URL: {createObjectURL: () => 'blob:preview', revokeObjectURL() {}},
     setTimeout: (fn, delay) => { const key = Symbol(); timers.set(key, {fn, delay}); return key; },
@@ -53,16 +53,19 @@ test('interface contém os elementos usados pelo controle de edição', () => {
   assert.match(html, /<script src="editor-n1.js(?:\?[^"]+)?" defer><\/script>/);
 });
 
-test('recupera um resultado existente ao abrir e mantém oculto após remover', async () => {
-  const app = setup({state: {finished: true, output: 'resultado.mp4'}}); await app.flush();
-  assert.equal(app.element('edited-preview').hidden, false);
-  assert.equal(app.element('edit-result').style.display, 'inline-block');
-  app.element('edit-delete').onclick(); assert.equal(app.element('delete-video-dialog').open, true);
-  app.element('edit-video'); app.element('delete-video-yes').onclick();
-  await app.poll();
-  assert.equal(app.element('edited-preview').hidden, true);
-  assert.equal(app.element('edit-result').style.display, 'none');
-  assert.equal(app.requests.filter(request => request.options?.method === 'POST').length, 0);
+test('recupera resultado e remove somente o editado pela Ponte', async () => {
+  const state={finished:true,output:'resultado.mp4',job_id:'job-1'};
+  const app=setup({state,capabilities:{delete_result:true},post:async(url,options)=>{
+    assert.ok(url.endsWith('/edit-delete'));
+    assert.deepEqual(JSON.parse(options.body),{job_id:'job-1',item:null,output:'resultado.mp4'});
+    state.output='';return {ok:true,json:async()=>({deleted:true})};
+  }});
+  await app.flush();assert.equal(app.element('edited-preview').hidden,false);
+  assert.equal(app.element('edit-result').disabled,false);
+  await app.element('edit-delete').onclick();await app.flush();await app.poll();
+  assert.equal(app.element('edited-preview').hidden,true);
+  assert.equal(app.element('edit-result').disabled,true);
+  assert.equal(app.requests.filter(request=>request.options?.method==='POST').length,1);
 });
 
 test('bloqueia reenvio durante edição e recupera o resultado', async () => {
@@ -142,12 +145,13 @@ test('consulta antiga não libera reenvio após um upload novo', async () => {
   assert.match(app.element('edit-status').textContent, /Vídeo recebido/);
 });
 
-test('validação recusada preserva resultado anterior e mostra erro', async () => {
+test('validação recusada oculta edição anterior sem apagar arquivo e mostra erro', async () => {
   const app = setup({state: {finished: true, output: 'anterior.mp4'}, post: async () => ({ok: false, json: async () => ({error: 'Comando desconhecido'})})});
   await app.flush(); app.element('edit-video').files = [{name: 'video.mp4', size: 100}];
   await app.element('edit-start').onclick();
   assert.match(app.element('edit-status').textContent, /Comando desconhecido/);
-  assert.equal(app.element('edited-preview').hidden, false);
+  assert.equal(app.element('edited-preview').hidden, true);
+  assert.equal(app.requests.some(row=>row.url.endsWith('/edit-delete')),false);
   assert.equal(app.element('edit-start').disabled, false);
 });
 
@@ -230,8 +234,7 @@ test('pedido de análise da referência usa plano antes do upload e preserva o t
   app.element('edit-video').files=[{name:'bruto.mp4',size:100}];app.element('edit-instructions').value=original;
   await app.element('edit-start').onclick();
   assert.equal(app.planRequests[0].instructions,original);
-  assert.equal(app.element('edit-analysis-request').value,original);
-  assert.equal(app.element('edit-instructions').value,'zoom, legendas por frases');
+  assert.equal(app.element('edit-instructions').value,original);
   assert.match(app.element('edit-plan-summary').textContent,/Não reconstrói/);
   const request=app.requests.find(row=>row.url.endsWith('/edit-batch'));assert.equal(JSON.parse(request.options.body).instructions,'zoom, legendas por frases');
 });

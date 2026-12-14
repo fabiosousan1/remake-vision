@@ -154,7 +154,9 @@ def edit_capabilities():
     for resource in ('node_modules/@remotion/fonts/package.json','node_modules/@remotion/media/package.json','public/fonts/Montserrat.ttf','templates/comparacao-profissional.json'):
         if not (root/'remotion'/resource).is_file():professional_missing.append(resource)
     from modelos_referencia_n1 import public_models
-    return {'scene_models':public_models(not custom_missing,not professional_missing),'api_version':2,'instruction_plan':True,'audio_mixing':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
+    from recorte_n1 import available as cutout_available
+    from estilos_visuais_n1 import catalog as visual_catalog
+    return {'visual_styles':visual_catalog(),'advanced_layers':cutout_available(),'short_preview':True,'scene_models':public_models(not custom_missing,not professional_missing),'api_version':2,'instruction_plan':True,'audio_mixing':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
             'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
             'presets': list(PRESETS),'remotion_version':remotion_version,
             'missing': {'basic': missing, 'custom': custom_missing,
@@ -165,6 +167,7 @@ def render_edit(source,target,engine,instructions,references=(),profile=None):
     command=[sys.executable,str(root/'motor_hibrido_n1.py'),'edicao','--engine',engine,'--video',str(source),'--saida',str(target),'--instructions',instructions]
     for reference in references:command.extend(['--reference',str(reference)])
     if profile:command.extend(['--reference-profile',str(profile)])
+    with edit_lock:edit_state['progress_log']=str(log)
     try:
         with log.open('w',encoding='utf-8') as output_log:
             subprocess.run(command,stdout=output_log,stderr=subprocess.STDOUT,check=True,timeout=7200,
@@ -273,6 +276,8 @@ class EditorHandler(Handler):
         if self.path=="/edit-status":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
             with edit_lock: snapshot=copy.deepcopy(edit_state)
+            from progresso_n1 import read_progress
+            snapshot["progress"]=read_progress(snapshot,EDIT_FOLDER)
             return self.reply(200,{"ok":True,**snapshot})
         if pathname=="/edit-result":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
@@ -343,7 +348,7 @@ class EditorHandler(Handler):
                 if not isinstance(payload,dict):raise ValueError('Plano inválido.')
                 from instrucoes_n1 import prepare
                 from modelos_referencia_n1 import describe_plan
-                plan=prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0),audio=payload.get('audio'))
+                plan=prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0),audio=payload.get('audio'),visual=payload.get('visual'))
                 return self.reply(200,describe_plan(plan,payload.get('reference_sha256')))
             except (ValueError,TypeError) as error:return self.reply(422,{'error':str(error)})
         if pathname=='/reference-jobs':
@@ -387,7 +392,7 @@ class EditorHandler(Handler):
                     batch=validate_batch(payload,asset_store)
                     active_asset_ids.update(asset['id'] for asset in batch['videos']+batch['references'])
                     edit_state.update(running=True,finished=False,error='',output='',job_id=str(time.time_ns()),engine=batch['engine'],
-                                      instruction_plan=batch['instruction_plan'],
+                                      instruction_plan=batch['instruction_plan'],progress_log='',
                                       total=len(batch['videos']),completed=0,reference_count=len(batch['references']),reference_profile=None,
                                       stage='analisando_referencias' if batch['references'] else 'editando',current=0,
                                       items=[{'name':asset['name'],'status':'queued','output':'','error':''} for asset in batch['videos']])

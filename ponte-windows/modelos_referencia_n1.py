@@ -47,6 +47,17 @@ def describe_plan(plan, digest):
         from modelo_cenas_n1 import describe_plan as legacy_plan
         plan=legacy_plan(plan,digest)
     from sonorizacao_n1 import describe_audio
+    from instrucoes_n1 import validate
+    if 'camadas' in validate(plan['instructions']):
+        from modelo_cards_n1 import template
+        if digest and digest!=template()['referenceSha256']:raise ValueError('O recorte avançado ainda está disponível apenas para a referência clara/escura modelada. Desative Camadas avançadas para usar outras referências.')
+        plan={**plan,'model':'cards-recorte-v2','output_kind':'preview' if 'previa' in validate(plan['instructions']) else 'full',
+              'applied':['Apresentador recortado com camadas atrás e à frente','Cartões e legendas sincronizados com sua fala','Prévia de até 12 segundos em 540 × 960' if 'previa' in validate(plan['instructions']) else 'Vídeo completo em 1080 × 1920'],
+              'warnings':['Modelo específico claro/escuro; a referência será conferida pelo conteúdo.','Primeiro recorte em CPU pode demorar; as camadas serão reutilizadas.']}
+    if plan.get('model')=='cards-recorte-v2':
+        from estilos_visuais_n1 import configuration
+        plan['visual']=configuration(validate(plan['instructions']),'motion' in validate(plan['instructions']))
+        plan['applied']+=["Legendas: "+plan['visual']['caption_name'],"Movimento: "+plan['visual']['motion_name']]
     return describe_audio(plan)
 
 
@@ -67,6 +78,6 @@ def scene_details(target):
     path=Path(target).with_suffix('.modelo.json')
     if not path.is_file():return None
     plan=json.loads(path.read_text(encoding='utf-8'))
-    if plan.get('compositionId') not in ('N1SceneModel','N1Infographic','N1ReferenceCards'):return None
-    return {'model':plan['templateId'],'timing':plan['timingPolicy'],
+    if plan.get('compositionId') not in ('N1SceneModel','N1Infographic','N1ReferenceCards','N1PresenterLayers'):return None
+    return {'model':plan['templateId'],'timing':plan['timingPolicy'],'output_kind':plan.get('outputKind','full'),'duration':plan.get('duration'),'visual':plan.get('visual'),
             'scenes':[{key:s[key] for key in ('title','start','end','layers')} for s in plan['scenes']]}

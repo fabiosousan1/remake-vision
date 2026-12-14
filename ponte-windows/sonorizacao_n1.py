@@ -144,7 +144,9 @@ def mix_video(video,output,instructions='trilha sonora, efeitos sonoros',scene_p
         folder=Path(tmp);music=folder/'music.wav';sfx=folder/'sfx.wav'
         music_info=make_music(music,config['style'])
         make_sfx(sfx,duration,cues)
-        voice='[0:a]loudnorm=I=-16:TP=-3:LRA=11,aresample=48000,aformat=channel_layouts=stereo,asplit=2[voice][side];' if has_voice else f'anullsrc=r=48000:cl=stereo,atrim=duration={duration},asplit=2[voice][side];'
+        # Reserva de cauda para os filtros de normalização liberarem a última
+        # sílaba; somente depois do mix o áudio é limitado à duração do vídeo.
+        voice=f'[0:a]apad=whole_dur={duration+1},loudnorm=I=-16:TP=-3:LRA=11,aresample=48000,aformat=channel_layouts=stereo,asplit=2[voice][side];' if has_voice else f'anullsrc=r=48000:cl=stereo,atrim=duration={duration+1},asplit=2[voice][side];'
         graph=(voice+f'[1:a]aresample=48000,volume={.18 if config["music"] else 0},afade=t=in:d=0.5,'
                f'afade=t=out:st={max(0,duration-.7):.4f}:d=0.7[music];'
                '[music][side]sidechaincompress=threshold=.06:ratio=6:attack=15:release=300[bed];'
@@ -155,6 +157,8 @@ def mix_video(video,output,instructions='trilha sonora, efeitos sonoros',scene_p
                         '-t',str(duration),'-movflags','+faststart',str(target)],check=True,timeout=1800)
     result=probe(target)
     if abs(float(result['format']['duration'])-duration)>.15:raise ValueError('A sonorização alterou a duração do vídeo.')
+    audio_stream=next(s for s in result['streams'] if s['codec_type']=='audio')
+    if float(audio_stream.get('duration',duration))<duration-.05:raise ValueError('A sonorização encurtou a faixa de áudio.')
     subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(target),'-f','null','-'],check=True,timeout=7200)
     report={'music':config['music'],'sfx':config['sfx'],'style':config['style'],'music_asset':music_info if config['music'] else None,
             'effects':cues,'voice':'Fala contínua, sem cortes; volume normalizado e música reduzida durante a fala',
@@ -167,6 +171,7 @@ def mix_video(video,output,instructions='trilha sonora, efeitos sonoros',scene_p
 def apply_audio(target,instructions):
     config=requested(instructions)
     if not (config['music'] or config['sfx']):return None
+    print('N1_PROGRESS '+json.dumps({'phase':'sonorizando','percent':0}),flush=True)
     target=Path(target);temporary=target.with_name(target.stem+'.sound-'+uuid.uuid4().hex+'.mp4')
     try:
         report=mix_video(target,temporary,instructions)
@@ -179,6 +184,7 @@ def apply_audio(target,instructions):
                 saved['audioMix']=report
                 if suffix=='.modelo.json':saved['audioPolicy']=report['voice']
                 sidecar.write_text(json.dumps(saved,ensure_ascii=False,indent=2),encoding='utf-8')
+        print('N1_PROGRESS '+json.dumps({'phase':'sonorizando','percent':100}),flush=True)
         return report
     finally:
         temporary.unlink(missing_ok=True)

@@ -3,7 +3,7 @@
   const status = text => $('edit-status').textContent = text;
   let known = false, busy = false, submitting = false, downloading = false;
   let checking = false, timer, output = null, dismissed = null;
-  let resultReady=false;
+  let resultReady=false, resultKind='full';
   try { dismissed = sessionStorage.getItem('n1-dismissed-result'); } catch {}
   let revision = 0;
   let draftDirty=false, previousJob=null, awaitingNewJob=false, lastJob=null, localPlan=null, failureMessage='';
@@ -25,6 +25,8 @@
     if($('edit-clear-instructions'))$('edit-clear-instructions').disabled=busy||submitting||downloading||awaitingNewJob||!$('edit-instructions').value;
     for(const id of ['edit-music','edit-sfx'])if($(id))$(id).disabled=busy||submitting||awaitingNewJob||!['custom','reference','professional'].includes($('edit-engine').value);
     if($('edit-music-style'))$('edit-music-style').disabled=busy||submitting||awaitingNewJob||!$('edit-music')?.checked;
+    for(const id of ['edit-caption-style','edit-motion-style'])$(id).disabled=busy||submitting||awaitingNewJob||engine.value!=='reference'||!$('edit-layers').checked;
+    for(const id of ['edit-layers','edit-preview-short'])if($(id))$(id).disabled=busy||submitting||awaitingNewJob||engine.value!=='reference'||(id==='edit-preview-short'&&!$('edit-layers').checked);
     result.disabled = remove.disabled = downloading || submitting || busy || !known || !resultReady || draftDirty || awaitingNewJob;
     const select=document.querySelector('#edit-output-select');if(select)select.disabled=downloading||submitting||busy;
   }
@@ -35,6 +37,8 @@
     $('ready-placeholder').hidden = false;
     if (previewURL) URL.revokeObjectURL(previewURL);
     previewURL = previewKey = null;
+    $('edit-comparison').hidden=true;$('edit-output-kind').hidden=true;
+    const comparison=$('compare-reference');comparison.pause();comparison.removeAttribute('src');comparison.load();
   }
   function hideResult() {
     resultReady=false;
@@ -58,6 +62,10 @@
       previewURL = URL.createObjectURL(blob); previewKey = key;
       $('edited-preview').src = previewURL; $('edited-preview').hidden = false;
       $('ready-placeholder').hidden = true;
+      const reference=$('reference-preview');$('compare-reference-wrap').hidden=!reference.src;
+      if(reference.src){$('compare-reference').src=reference.src;$('compare-reference').muted=false;}
+      $('edit-comparison').hidden=false;
+      $('edit-output-kind').hidden=false;$('edit-output-kind').textContent=resultKind==='preview'?'PRÉVIA · até 12 segundos · 540 × 960':'VÍDEO COMPLETO';
     } catch {
       if (generation === previewGeneration) $('ready-placeholder').textContent = 'Não foi possível carregar a prévia. Tentando novamente.';
     }
@@ -126,19 +134,21 @@
       resultQuery = items.length ? '?item='+selectedIndex : '';
       resultName = items.length ? 'Remake_Vision_'+(selectedIndex+1)+'.mp4' : 'Remake_Vision_editado.mp4';
       if (items.length && ready.length) output=items[selectedIndex].output;
+      resultKind=items[selectedIndex]?.scene_plan?.output_kind||'full';
+      if(resultKind==='preview')resultName='VISION_previa_12s.mp4';
       dismissKey=items.length?'batch:'+state.job_id:output;
       if(!busy && dismissed && dismissed===dismissKey){hideResult(); $('edit-batch-results').hidden=true; $('edit-reference-analysis').hidden=true; clearPlan(); status('Resultado ocultado. Os arquivos permanecem no computador.');return;}
       renderBatch(state);
       if (busy) {
         dismissed = null; hideResult();
         $('ready-placeholder').textContent = 'Edição em andamento...';
-        status(state.stage==='analisando_referencias'?'Analisando os vídeos de referência...':
+        status(state.progress?.label?state.progress.label+(Number.isFinite(state.progress.percent)?' · '+Math.round(state.progress.percent)+'%':''):state.stage==='analisando_referencias'?'Analisando os vídeos de referência...':
           items.length?'Editando vídeo '+state.current+' de '+state.total+'. Concluídos: '+state.completed+'.':'Edição em andamento. Acompanhando automaticamente.');
       } else if (items.length && ready.length) {
         if (dismissed === dismissKey) {hideResult();$('edit-batch-results').hidden=true;status('Resultados ocultados. Os arquivos continuam salvos no computador.');}
         else {
           resultReady=true;
-          status('Renderização concluída: '+ready.length+' de '+items.length+' MP4 gerados. Revise a fidelidade visual antes de aprovar.'+(ready.length<items.length?' Confira os erros individuais abaixo.':''));
+          status((resultKind==='preview'?'Prévia concluída. Para gerar o vídeo completo, desmarque a prévia e execute novamente. ':'Renderização concluída: ')+ready.length+' de '+items.length+' MP4 gerados. Revise a fidelidade visual antes de aprovar.'+(ready.length<items.length?' Confira os erros individuais abaixo.':''));
           await loadPreview(output,resultQuery);
         }
       } else if (state.error) {
@@ -186,6 +196,19 @@
     status('Instruções limpas. Escreva um novo comando ou execute sem instruções.');
   };
   function audioSettings(){const supported=['custom','reference','professional'].includes($('edit-engine').value);return {music:supported&&Boolean($('edit-music')?.checked),sfx:supported&&Boolean($('edit-sfx')?.checked),style:$('edit-music-style')?.value||'suave'};}
+  function updateStyleDemo(){
+    const demo=$('edit-style-demo'),caption=$('edit-caption-style').value,motion=$('edit-motion-style').value;
+    demo.dataset.caption=caption;demo.dataset.motion=motion;
+    const span=document.createElement('span');
+    if(caption==='pop')span.textContent='Conteúdo';
+    else if(caption==='discreta')span.textContent='Seu conteúdo em destaque';
+    else {span.append('Seu ');const emphasis=document.createElement('em');emphasis.textContent='conteúdo';span.append(emphasis,' em destaque');}
+    demo.replaceChildren(span);
+    $('edit-style-description').textContent=({destaque:'Frases curtas com a palavra falada em destaque.',pop:'Uma palavra por vez, com entrada em escala.',caixa:'Frase sobre fundo escuro para aumentar o contraste.',discreta:'Texto menor, sem destaque individual.'})[caption]+' Use a prévia para conferir no seu vídeo.';
+  }
+  for(const id of ['edit-caption-style','edit-motion-style'])$(id).onchange=()=>{resetDraft();updateStyleDemo();updateButtons();};
+  updateStyleDemo();
+  for(const id of ['edit-layers','edit-preview-short'])$(id).onchange=()=>{if(!$('edit-layers').checked)$('edit-preview-short').checked=false;resetDraft();updateButtons();};
   for(const id of ['edit-music','edit-sfx','edit-music-style'])if($(id))$(id).onchange=()=>{resetDraft();updateButtons();};
   $('edit-video').addEventListener('change',resetDraft);
   function showPlan(plan){
@@ -208,7 +231,7 @@
       ? 'Adapta as referências a cada vídeo e preserva a fala original. Um MP4 separado por entrada.'
       : engine.value==='remotion'?'Títulos, movimentos e legendas na composição Remotion.':'Cortes de silêncio e legendas sincronizadas.';
   }
-  engine.onchange = ()=>{clearPlan();modeChanged();}; modeChanged();
+  engine.onchange = ()=>{clearPlan();modeChanged();updateButtons();}; modeChanged();
   $('edit-command-to-analysis').onclick=()=>{
     const text=instructions.value.trim();if(!text)return status('Escreva ou cole primeiro o comando de análise.');
     if(window.N1Capture?.useText)window.N1Capture.useText(text);
@@ -243,18 +266,26 @@
     try {
       const capabilities = await bridgeRequest('/edit-capabilities');
       const audio=audioSettings();
+      const layers=$('edit-layers').checked,shortPreview=$('edit-preview-short').checked;
+      const visual=layers?{caption:$('edit-caption-style').value,motion:$('edit-motion-style').value}:undefined;
+      if(visual&&!capabilities.visual_styles?.version)throw Error('Atualize a Ponte N1 para usar os estilos de legenda e movimento.');
+      if(layers&&!capabilities.advanced_layers?.available)throw Error('Atualize a Ponte N1 para usar o recorte avançado.');
+      if(shortPreview&&!capabilities.short_preview)throw Error('Atualize a Ponte N1 para gerar a prévia curta.');
+      if(layers)text=[text||'cinematografico','camadas avancadas',...(shortPreview?['previa de 12 segundos']:[])].join(', ');
+      let referenceHash;
+      if(layers&&references.length===1)referenceHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await references[0].arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
       if((audio.music||audio.sfx)&&!capabilities.audio_mixing)throw Error('Atualize a Ponte N1 para usar música e efeitos sonoros.');
       if(mode==='reference'&&!capabilities.instruction_plan)throw Error('Atualize a Ponte N1: a validação do prompt é obrigatória.');
       if(capabilities.instruction_plan&&['custom','reference','professional'].includes(mode)){
         status('Preparando o plano de edição antes de enviar os arquivos...');
         let plan;
-        try { plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,audio})}); }
+        try { plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,reference_sha256:referenceHash,audio,visual})}); }
         catch(error){
           if(mode!=='reference'||!/recursos sem integração automática/i.test(error.message))throw error;
           const original=text;
           const omitted=[];
           text=text.replace(/b-roll|tela dividida|\b3d\b|\bclonar\b/gi,word=>{omitted.push(word);return 'recurso indisponível';});
-          plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,audio})});
+          plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,reference_sha256:referenceHash,audio,visual})});
           plan.original_text=original;plan.warnings=[...(plan.warnings||[]),'Não executados: '+[...new Set(omitted)].join(', ')+'. A ponte recebeu uma versão compatível do pedido.'];
         }
         localPlan=plan;showPlan(plan);mode=plan.engine;text=plan.instructions;
@@ -278,7 +309,7 @@
           }
         }
         uploadStarted=true; awaitingNewJob=true;
-        response=await fetch(BRIDGE_URL+'/edit-batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:ids.video,references:ids.reference,engine:mode,instructions:text,audio})});
+        response=await fetch(BRIDGE_URL+'/edit-batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:ids.video,references:ids.reference,engine:mode,instructions:text,audio,visual})});
       } else {
       status('Enviando vídeo para a Ponte Windows...');
       uploadStarted = true;
@@ -367,8 +398,8 @@
   renderStyles();
   $('edit-style-save').onclick = () => {
     const name = $('edit-style-name').value.trim(), text = instructions.value.trim();
-    if (!name || !text) { styleStatus.textContent = 'Preencha o nome e as instruções.'; return; }
-    const next = styles.filter(item => item.name !== name).concat({name, instructions: text});
+    if (!name || (!text&&!$('edit-layers').checked)) { styleStatus.textContent = !name?'Dê um nome ao estilo.':'Preencha as instruções ou ative Camadas avançadas para salvar os ajustes visuais.'; return; }
+    const next = styles.filter(item => item.name !== name).concat({name, instructions: text,visual:$('edit-layers').checked?{caption:$('edit-caption-style').value,motion:$('edit-motion-style').value}:null});
     try {
       localStorage.setItem(styleKey, JSON.stringify(next)); styles = next; renderStyles();
       styleStatus.textContent = 'Estilo salvo neste navegador.';
@@ -378,6 +409,7 @@
     if (event.target.value === '') return;
     const item = styles[Number(event.target.value)];
     if (!item) return;
+    if(item.visual&&['destaque','pop','caixa','discreta'].includes(item.visual.caption)&&['referencia','suave','dinamico','nenhum'].includes(item.visual.motion)){$('edit-layers').checked=true;$('edit-caption-style').value=item.visual.caption;$('edit-motion-style').value=item.visual.motion;updateStyleDemo();updateButtons();}
     instructions.value = item.instructions; $('edit-style-name').value = item.name;
     instructions.dispatchEvent(new Event('input',{bubbles:true}));
     engine.value = $('edit-reference').files.length ? (engine.value==='professional'?'professional':'reference') : 'custom'; modeChanged();

@@ -65,9 +65,15 @@ def validate_batch(payload,store):
     if engine not in ('reference','professional','basic','custom','remotion'):raise ValueError('Modo de edição inválido.')
     instructions=payload.get('instructions','')
     from instrucoes_n1 import prepare
-    plan=prepare(instructions,engine,len(references),audio=payload.get('audio'));engine=plan['engine'];instructions=plan['instructions']
+    plan=prepare(instructions,engine,len(references),audio=payload.get('audio'),visual=payload.get('visual'));engine=plan['engine'];instructions=plan['instructions']
     if engine in ('reference','professional') and not references:raise ValueError('Selecione uma referência para este modo.')
     if engine not in ('reference','professional') and references:raise ValueError('Use o modo Editar com referência ou Profissional em camadas para aplicar os vídeos de referência.')
+    from instrucoes_n1 import validate
+    if 'camadas' in validate(instructions):
+        from modelos_referencia_n1 import describe_plan
+        from recorte_n1 import available
+        if not available()['available']:raise ValueError('Recorte indisponível: ONNX Runtime, OpenCV e NumPy são necessários.')
+        plan=describe_plan(plan,store.get(references[0],'reference')['sha256'])
     return {'engine':engine,'instructions':instructions,'instruction_plan':plan,
             'videos':[store.get(token,'video') for token in videos],
             'references':[store.get(token,'reference') for token in references]}

@@ -89,7 +89,7 @@ def make_ass(plan):
             text(scene,scene['title'],tx,265,52,ink,limit=18,align=7)
             top=730
         else:
-            rounded(scene,90,730,900,1140,p['accent'],r=48,outline=True)
+            if not plan.get('presenter_cutout'):rounded(scene,90,730,900,1140,p['accent'],r=48,outline=True)
             text(scene,scene['label'],540,95,27,p['accent'],limit=45)
             text(scene,scene['title'],540,170,76,ink,limit=23)
             top=440
