@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 import json, subprocess, threading, webbrowser, shutil, re, os, sys, time, copy
 import importlib.util
+from publico_n1 import public_payload, result_id
 from instrucoes_n1 import validate, PRESETS
 
 HOST="127.0.0.1"
@@ -51,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Private-Network","true")
         self.send_header("Cache-Control","no-store")
     def reply(self,code,obj):
-        data=json.dumps(obj,ensure_ascii=False).encode()
+        data=json.dumps(public_payload(obj),ensure_ascii=False).encode()
         self.send_response(code);self.headers_cors()
         self.send_header("Content-Type","application/json; charset=utf-8")
         self.send_header("Content-Length",str(len(data)))
@@ -325,7 +326,7 @@ class EditorHandler(Handler):
                     if not value: return self.reply(404,{'error':'Resultado indisponível'})
                     path=Path(value)
                     if path.is_symlink() or path.resolve().parent!=EDIT_FOLDER.resolve() or not re.fullmatch(r'editado_[0-9]+\.mp4',path.name):raise ValueError('Somente arquivos gerados pela edição podem ser excluídos.')
-                    if payload.get('output')!=str(path):return self.reply(409,{'error':'Arquivo mudou. Atualize a página.'})
+                    if payload.get('output') not in (str(path),result_id(path)):return self.reply(409,{'error':'Arquivo mudou. Atualize a página.'})
                     path.unlink(missing_ok=True)
                     if items:
                         items.pop(index)

@@ -4,6 +4,11 @@
   let known = false, busy = false, submitting = false, downloading = false;
   let checking = false, timer, output = null, dismissed = null;
   let resultReady=false, resultKind='full';
+  let sessionJob=null, pendingRecovery=null;
+  const validFiles=(input,max)=>input.files.length>0&&input.files.length<=max&&Array.from(input.files).every(f=>f.size>0&&f.size<=250*1024*1024&&/\.mp4$/i.test(f.name));
+  const safeError=value=> /[A-Za-z]:[\\/]|Traceback|subprocess|returned non-zero|python\.exe|\{\s*"/i.test(String(value))||String(value).length>450?'Não foi possível concluir esta etapa. Confira o arquivo e tente novamente.':String(value);
+  const recovery=document.createElement('button');recovery.id='edit-recover';recovery.type='button';recovery.className='secondary';recovery.hidden=true;recovery.textContent='Abrir edição anterior';$('edit-status').after(recovery);
+  recovery.onclick=()=>{if(pendingRecovery){sessionJob=pendingRecovery;draftDirty=false;check();}};
   try { dismissed = sessionStorage.getItem('n1-dismissed-result'); } catch {}
   let revision = 0;
   let draftDirty=false, previousJob=null, awaitingNewJob=false, lastJob=null, localPlan=null, failureMessage='';
@@ -19,7 +24,7 @@
   let resultQuery = '', resultName = 'Remake_Vision_editado.mp4';
 
   function updateButtons() {
-    start.disabled = !known || busy || submitting || downloading || awaitingNewJob;
+    start.disabled = !known || busy || submitting || downloading || awaitingNewJob || !validFiles($('edit-video'),30) || (['reference','professional'].includes($('edit-engine').value)&&!validFiles($('edit-reference'),10));
     $('edit-video').disabled=$('edit-reference').disabled=busy||submitting||awaitingNewJob;
     $('edit-reference-clear').disabled=busy||submitting||awaitingNewJob;
     if($('edit-clear-instructions'))$('edit-clear-instructions').disabled=busy||submitting||downloading||awaitingNewJob||!$('edit-instructions').value;
@@ -93,7 +98,7 @@
         row.className = 'batch-result'; name.textContent = (index + 1) + '. ' + item.name;
         detail.textContent = ({queued:'Na fila',running:'Editando',completed:'Pronto',error:'Falhou'})[item.status] || item.status;
         row.append(name, detail);
-        if (item.status === 'error') {const error=document.createElement('small');error.textContent=item.error;row.append(error);}
+        if (item.status === 'error') {const error=document.createElement('small');error.textContent=safeError(item.error);row.append(error);}
         if (item.status === 'completed') {
 
         }
@@ -120,6 +125,12 @@
       if (currentRevision !== revision || submitting || downloading) return;
       known = true; busy = Boolean(state.running);
       lastJob=state.job_id||state.output||null;
+      if(!sessionJob && busy)sessionJob=lastJob;
+      if(awaitingNewJob && lastJob!==previousJob && lastJob)sessionJob=lastJob;
+      if(!busy && lastJob && sessionJob!==lastJob && !draftDirty && !awaitingNewJob){
+        pendingRecovery=lastJob;recovery.hidden=false;hideResult();$('edit-batch-results').hidden=true;$('edit-reference-analysis').hidden=true;clearPlan();status('Comece uma nova edição. Há um resultado anterior disponível para recuperar.');return;
+      }
+      recovery.hidden=true;
       if(awaitingNewJob && lastJob!==previousJob && lastJob){awaitingNewJob=false;draftDirty=false;failureMessage='';}
       if(draftDirty || awaitingNewJob){
         hideResult(); $('edit-batch-results').hidden=true; $('edit-reference-analysis').hidden=true;
@@ -153,7 +164,7 @@
         }
       } else if (state.error) {
         hideResult(); $('ready-placeholder').textContent = 'Seu vídeo pronto aparecerá aqui.';
-        status('Erro na edição: ' + state.error);
+        status('Erro na edição: ' + safeError(state.error));
       } else if (state.finished && output) {
         if (dismissed === dismissKey) {
           hideResult(); $('ready-placeholder').textContent = 'Resultado removido da visualização.';
@@ -170,7 +181,7 @@
     } catch {
       if (currentRevision !== revision || submitting || downloading) return;
       known = false; resultReady=false;
-      status('Windows desconectado. Abra INICIAR_PONTE_N1.bat. A reconexão e a consulta do resultado são automáticas.');
+      status('Motor local desconectado. Abra o aplicativo VISION no Windows e use a página local indicada por ele. No celular, o motor deste computador não está disponível.');
     } finally {
       checking = false; updateButtons(); schedule();
     }
@@ -210,7 +221,7 @@
   updateStyleDemo();
   for(const id of ['edit-layers','edit-preview-short'])$(id).onchange=()=>{if(!$('edit-layers').checked)$('edit-preview-short').checked=false;resetDraft();updateButtons();};
   for(const id of ['edit-music','edit-sfx','edit-music-style'])if($(id))$(id).onchange=()=>{resetDraft();updateButtons();};
-  $('edit-video').addEventListener('change',resetDraft);
+  $('edit-video').addEventListener('change',()=>{resetDraft();updateButtons();});
   function showPlan(plan){
     const summary=$('edit-plan-summary');summary.hidden=false;
     summary.textContent='Plano de edição: '+plan.applied.join('; ')+'. '+plan.warnings.join(' ');
@@ -245,7 +256,7 @@
     $('edit-reference-count').textContent=files.length?files.length+' referência(s) selecionada(s).':'';
     modeChanged();
   }
-  window.addEventListener('n1-reference-change',()=>{referenceChanged();resetDraft();});
+  window.addEventListener('n1-reference-change',()=>{referenceChanged();resetDraft();updateButtons();});
   referenceChanged();
 
   start.onclick = async () => {
@@ -323,7 +334,7 @@
       $('ready-placeholder').textContent = 'Edição em andamento...';
       status('Vídeo recebido. Acompanhando a edição automaticamente.');
     } catch (error) {
-      failureMessage=uploadStarted?'Não foi possível confirmar o envio. Consultando a ponte automaticamente.':'Não foi possível iniciar: '+error.message;
+      failureMessage=uploadStarted?'Não foi possível confirmar o envio. Consultando a ponte automaticamente.':'Não foi possível iniciar: '+safeError(error.message);
       status(failureMessage);
     } finally {
       if (!uploadStarted && uploaded.length) {
@@ -361,7 +372,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         status('Download solicitado. Confira a pasta Downloads.');
       }
-    } catch (error) { status('Falha ao salvar: ' + error.message + '. Tente baixar novamente.'); }
+    } catch (error) { status('Falha ao salvar: ' + safeError(error.message) + '. Tente baixar novamente.'); }
     finally { downloading = false; updateButtons(); schedule(); }
   }
   result.onclick=()=>downloadResult(resultQuery,resultName);
@@ -377,7 +388,7 @@
       if(!response.ok||!data.deleted)throw Error(data.error||'Remoção não confirmada');
       dismissed=null;try{sessionStorage.removeItem('n1-dismissed-result');}catch{}
       hideResult();output=null;batchSignature='';draftDirty=false;localPlan=null;failureMessage='';removed=true;
-    }catch(error){status('Não foi possível remover: '+error.message);}
+    }catch(error){status('Não foi possível remover: '+safeError(error.message));}
     finally{
       submitting=false;updateButtons();
       if(removed){await check();if(!output){$('ready-placeholder').textContent='Vídeo editado removido. Original preservado.';status('Vídeo editado removido sem salvar.');}}

@@ -85,7 +85,7 @@ function cardFor(row){
   const card=document.createElement('article'),video=document.createElement('video');
   card.className='reel-card';
   card.dataset.referenceKey=identity(row.sha256||row.id);
-  video.controls=true;video.playsInline=true;video.preload='metadata';enableReferenceAudio(video);
+  video.controls=true;video.playsInline=true;video.preload='none';enableReferenceAudio(video);
   video.setAttribute('aria-label','Prévia de '+(row.title||row.file?.name||row.name));
   if(row.file){const url=URL.createObjectURL(row.file);galleryURLs.push(url);video.src=url;}
   else {video.crossOrigin='anonymous';video.src=BRIDGE_URL+row.url;card.dataset.localReference=row.id;}
@@ -104,7 +104,7 @@ function cardFor(row){
   category.append(select);
   const button=document.createElement('button');button.type='button';button.className='secondary';
   button.textContent='Adicionar referência';button.dataset.reference='true';button.onclick=()=>selectReference(row,button);
-  card.append(video,title,label,category,button);return card;
+  const fallback=document.createElement('p');fallback.hidden=true;fallback.className='media-error';fallback.textContent='Prévia indisponível. Atualize a lista ou selecione outro arquivo.';video.addEventListener('error',()=>{fallback.hidden=false;button.disabled=true;});card.append(video,fallback,title,label,category,button);return card;
 }
 function renderSocialLinks(root,format){
   const links=typeof items==='undefined'?[]:items.filter(row=>row.format===format&&!localRows.some(local=>local.format===format&&local.source_url===row.url));
