@@ -1,6 +1,8 @@
 (()=>{
 let pollTimer,working=false,lastState;
-const status=text=>$('capture-status').textContent=text;
+const safe=text=>/[A-Za-z]:[\\/]|Traceback|subprocess|returned non-zero/i.test(String(text))?'Não foi possível concluir. Confira o link e tente novamente.':String(text||'');
+const status=text=>$('capture-status').textContent=safe(text);
+function reportText(report){const ref=report.reference||{},meta=report.metadata||{};return [ref.platform&&'Plataforma: '+ref.platform,ref.format&&'Formato: '+ref.format,ref.goal&&'Objetivo: '+ref.goal,meta.title&&'Título: '+meta.title,Number.isFinite(meta.duration)&&'Duração informada: '+meta.duration+' segundos',Array.isArray(report.observations)&&'Mídias observadas: '+report.observations.length,'A análise técnica não comprova viralidade, engajamento ou direitos de uso. Métricas ausentes não são estimadas.'].filter(Boolean).join('\n');}
 function showCommand(text){$('reference-command').value=text;$('reference-command').scrollIntoView({block:'nearest',behavior:'smooth'});}
 function command(rows=items){showCommand(N1Platforms.command(rows));status('Comando gerado para '+rows.length+' referência(s).');}
 function renderState(state){
@@ -19,11 +21,11 @@ function renderState(state){
   const card=document.createElement('article');card.className='card';const title=document.createElement('strong');title.textContent=row.reference.code+' · '+row.reference.platform;
   const progress=document.createElement('p');progress.className='muted';progress.textContent=({queued:'Na fila',running:'Analisando',completed:'Análise técnica disponível',unavailable:'Não foi possível acessar'})[row.status]||row.status;
   card.append(title,progress);
-  if(row.error){const error=document.createElement('p');error.textContent=row.error;card.append(error);const fallback=document.createElement('small');fallback.textContent=row.fallback;card.append(fallback);}
+  if(row.error){const error=document.createElement('p');error.textContent=safe(row.error);card.append(error);const fallback=document.createElement('small');fallback.textContent=row.fallback;card.append(fallback);}
   const open=document.createElement('a');open.href=row.reference.url;open.target='_blank';open.rel='noopener noreferrer';open.className='open';open.textContent='Abrir publicação original ↗';card.append(open);
   if(row.report){
-   const details=document.createElement('details'),summary=document.createElement('summary'),data=document.createElement('pre');summary.textContent='Ver dados e observações da análise';data.textContent=JSON.stringify(row.report,null,2);details.append(summary,data);card.append(details);
-   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Gerar comando com esta análise';button.onclick=()=>showCommand(N1Platforms.command([row.reference])+'\n\nDADOS OBSERVADOS PELA FERRAMENTA LOCAL:\n'+JSON.stringify(row.report,null,2));card.append(button);
+   const details=document.createElement('details'),summary=document.createElement('summary'),data=document.createElement('p');summary.textContent='Ver dados e observações da análise';data.textContent=reportText(row.report);details.append(summary,data);card.append(details);
+   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Gerar comando com esta análise';button.onclick=()=>showCommand(N1Platforms.command([row.reference])+'\n\nOBSERVAÇÕES DA REFERÊNCIA:\n'+reportText(row.report));card.append(button);
   }root.append(card);
  }
  for(const row of [...(state.results||[])].sort((first,second)=>(second.views??-1)-(first.views??-1))){
