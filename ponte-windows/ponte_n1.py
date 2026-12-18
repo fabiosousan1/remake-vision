@@ -42,6 +42,13 @@ def worker(urls):
         with lock: state["done"]+=1
     with lock: state["running"]=False;state["finished"]=True;state["current"]=""
 class Handler(BaseHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            # Navegar, atualizar ou cancelar um download encerra o socket.
+            self.close_connection = True
+
     def log_message(self,*args): pass
     def headers_cors(self):
         origin=self.headers.get('Origin')
