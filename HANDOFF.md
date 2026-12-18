@@ -114,3 +114,14 @@
 - Cada agente informa: autor, data, objetivo, arquivos alterados, testes executados, resultado, bloqueios e próximo passo.
 - Não editar o mesmo arquivo simultaneamente. Preferir branch e pull request para alterações no código.
 - Nunca afirmar execução sem prova.
+
+
+## 2026-12-17 — evolução profissional em branch de revisão
+
+- Branch: codex/vision-profissional-20261217, base na publicação 00780f2. Checkout original preservado com suas alterações anteriores. Backups em .backups/vision-profissional-20261217 no checkout original.
+- Auditoria P0 entregue antes da mudança visual; 42 referências reais verificadas, sem falha de decodificação.
+- Sessões e botões corrigidos, mensagens públicas sem caminhos/logs; captação apresenta resumo sem JSON cru.
+- Motor vision com presets, timeline de fala/motion/som, transcrição corrigível, brand kit e MP4/capa/SRT. Fontes e licenças locais. Motores anteriores preservados.
+- Testes: 88 Python e 24 JavaScript passaram; renders reais de 9 s e 63 s, frames e arquivos verificados. Desktop/mobile em viewport e fallback de mídia inválida conferidos. Download padrão solicitado pelo navegador; artefatos HTTP validados.
+- Limites: render longo levou 875,62 s; sem teste físico em telefone; transcrição ainda precisa revisão; não é cópia universal de referência. Oferta, prova autorizada e eventual motor remoto dependem do responsável.
+- Sem publicação. Ver RELATORIO_PRODUTO_VISION.md para execução, evidências e pendências.

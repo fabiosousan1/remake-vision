@@ -32,6 +32,7 @@ def settings(value):
         if not isinstance(logo,str) or len(logo)>280000 or not logo.startswith('data:image/png;base64,'):raise ValueError('Use um logo PNG de até 200 KB.')
         try:
             raw=base64.b64decode(logo.split(',')[1],validate=True)
+            if len(raw)>200*1024:raise ValueError()
             with Image.open(io.BytesIO(raw)) as image:
                 if image.format!='PNG' or image.width>2048 or image.height>2048:raise ValueError()
                 image.verify()
