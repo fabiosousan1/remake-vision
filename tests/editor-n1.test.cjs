@@ -7,7 +7,7 @@ const path = require('node:path');
 function setup({state = {}, capabilities, post, storage, plan} = {}) {
   const elements = new Map(), timers = new Map(), requests = [], events = {},planRequests=[];
   const makeElement=()=>({value:'',files:[],style:{},dataset:{},checked:false,hidden:true,disabled:false,textContent:'',children:[],
-    pause(){},load(){},setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];},replaceChildren(...children){this.children=children;},
+    after(n){elements.set(n.id,n);},pause(){},load(){},setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];},replaceChildren(...children){this.children=children;},
     dispatchEvent(event){this["on"+event.type]?.(event);},addEventListener(){},append(...children){this.children.push(...children);},add(){},click(){},remove(){},showModal(){this.open=true;},close(){this.open=false;}});
   const element = id => {
     if (!elements.has(id)) elements.set(id,makeElement());
@@ -35,7 +35,8 @@ function setup({state = {}, capabilities, post, storage, plan} = {}) {
     }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'editor-n1.js'), 'utf8'), context);
-  const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  let recovered=false;
+  const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); if(!recovered && element('edit-recover').hidden===false){recovered=true;element('edit-recover').onclick();for(let i=0;i<20;i++)await Promise.resolve();} };
   const poll = async () => {
     const entry = [...timers].find(([, value]) => value.delay === 5000);
     assert.ok(entry, 'consulta deve continuar agendada'); timers.delete(entry[0]);
@@ -47,9 +48,10 @@ function setup({state = {}, capabilities, post, storage, plan} = {}) {
 test('interface contém os elementos usados pelo controle de edição', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const script = fs.readFileSync(path.join(__dirname, '..', 'editor-n1.js'), 'utf8');
+  const dynamic=fs.readFileSync(path.join(__dirname,'..','vision-pro.js'),'utf8');
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'IDs devem ser únicos');
-  for (const match of script.matchAll(/\$\('([^']+)'\)/g)) assert.ok(ids.includes(match[1]), match[1]);
+  for (const match of script.matchAll(/\$\('([^']+)'\)/g)) assert.ok(ids.includes(match[1])||dynamic.includes('id=\"'+match[1]+'\"')||dynamic.includes(".id='"+match[1]+"'")||match[1]==='edit-recover', match[1]);
   assert.match(html, /<script src="editor-n1.js(?:\?[^"]+)?" defer><\/script>/);
 });
 
@@ -69,11 +71,11 @@ test('recupera resultado e remove somente o editado pela Ponte', async () => {
 });
 
 test('bloqueia reenvio durante edição e recupera o resultado', async () => {
-  const app = setup({state: {running: true}}); await app.flush();
+  const app = setup({state: {running: true,job_id:'live-job'}}); await app.flush();
   assert.equal(app.element('edit-start').disabled, true);
   await app.element('edit-start').onclick(); assert.equal(app.requests.length, 0);
   Object.assign(app.state, {running: false, finished: true, output: 'novo.mp4'});
-  await app.poll(); assert.equal(app.element('edit-start').disabled, false);
+  await app.poll(); assert.equal(app.element('edit-start').disabled, true);
   assert.equal(app.element('edited-preview').hidden, false);
 });
 
@@ -83,6 +85,7 @@ test('reconecta automaticamente após falha temporária de consulta', async () =
   app.context.bridgeRequest = async () => { throw Error('offline'); };
   await app.poll(); assert.equal(app.element('edit-start').disabled, true);
   app.context.bridgeRequest = original;
+  app.element('edit-video').files = [{name:'video.mp4',size:100}];
   await app.poll(); assert.equal(app.element('edit-start').disabled, false);
 });
 

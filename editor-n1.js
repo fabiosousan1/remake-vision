@@ -14,7 +14,7 @@
   let draftDirty=false, previousJob=null, awaitingNewJob=false, lastJob=null, localPlan=null, failureMessage='';
   function resetDraft(){
     if(busy||submitting||downloading)return;
-    revision++; draftDirty=true; previousJob=lastJob; localPlan=null; failureMessage='';
+    revision++; draftDirty=true; recovery.hidden=true;pendingRecovery=null;previousJob=lastJob; localPlan=null; failureMessage='';
     hideResult(); batchSignature=''; $('edit-batch-results').replaceChildren(); $('edit-batch-results').hidden=true;
     $('edit-reference-analysis').hidden=true; $('edit-reference-analysis').textContent=''; clearPlan();
     $('ready-placeholder').textContent='Seu novo vídeo aparecerá aqui.'; status('Nova edição: confirme os arquivos e os ajustes.');
@@ -24,7 +24,7 @@
   let resultQuery = '', resultName = 'Remake_Vision_editado.mp4';
 
   function updateButtons() {
-    start.disabled = !known || busy || submitting || downloading || awaitingNewJob || !validFiles($('edit-video'),30) || (['reference','professional'].includes($('edit-engine').value)&&!validFiles($('edit-reference'),10));
+    start.disabled = !known || busy || submitting || downloading || awaitingNewJob || Boolean(window.VisionMotion?.busy()) || !validFiles($('edit-video'),30) || (['reference','professional'].includes($('edit-engine').value)&&!validFiles($('edit-reference'),10));
     $('edit-video').disabled=$('edit-reference').disabled=busy||submitting||awaitingNewJob;
     $('edit-reference-clear').disabled=busy||submitting||awaitingNewJob;
     if($('edit-clear-instructions'))$('edit-clear-instructions').disabled=busy||submitting||downloading||awaitingNewJob||!$('edit-instructions').value;
@@ -112,9 +112,7 @@
     }
     const profile = state.reference_profile;
     $('edit-reference-analysis').hidden = !profile;
-    if (profile) $('edit-reference-analysis').textContent = 'Referências analisadas: ' + state.reference_count +
-      ' • Destaque #' + profile.destaque + ' • Ritmo visual ' + Number(profile.ritmo).toFixed(1) + ' s • ' +
-      (profile.layout==='painel'?'Composição com painéis':'Quadro inteiro') + '. Amostras e mudanças visuais por referência: '+(profile.referencias||[]).map(r=>r.arquivo+': '+r.amostras+' quadros amostrados, '+r.mudancas_candidatas+' mudanças candidatas').join('; ')+'. Renderização não comprova fidelidade criativa.';
+    if(profile)$('edit-reference-analysis').textContent='Referência analisada. A edição usa uma direção autoral; confira o resultado antes de baixar.';
   }
   async function check() {
     if (checking || submitting || downloading) { schedule(); return; }
@@ -276,6 +274,8 @@
     let uploadStarted = false;
     try {
       const capabilities = await bridgeRequest('/edit-capabilities');
+      if(window.VisionMotion?.busy())throw Error('Aguarde a transcrição terminar.');
+      const motion=mode==='vision'?window.VisionMotion?.config():undefined;
       const audio=audioSettings();
       const layers=$('edit-layers').checked,shortPreview=$('edit-preview-short').checked;
       const visual=layers?{caption:$('edit-caption-style').value,motion:$('edit-motion-style').value}:undefined;
@@ -287,22 +287,22 @@
       if(layers&&references.length===1)referenceHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await references[0].arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
       if((audio.music||audio.sfx)&&!capabilities.audio_mixing)throw Error('Atualize a Ponte N1 para usar música e efeitos sonoros.');
       if(mode==='reference'&&!capabilities.instruction_plan)throw Error('Atualize a Ponte N1: a validação do prompt é obrigatória.');
-      if(capabilities.instruction_plan&&['custom','reference','professional'].includes(mode)){
+      if(capabilities.instruction_plan&&['custom','reference','professional','vision'].includes(mode)){
         status('Preparando o plano de edição antes de enviar os arquivos...');
         let plan;
-        try { plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,reference_sha256:referenceHash,audio,visual})}); }
+        try { plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,reference_sha256:referenceHash,audio,visual,motion})}); }
         catch(error){
           if(mode!=='reference'||!/recursos sem integração automática/i.test(error.message))throw error;
           const original=text;
           const omitted=[];
           text=text.replace(/b-roll|tela dividida|\b3d\b|\bclonar\b/gi,word=>{omitted.push(word);return 'recurso indisponível';});
-          plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,reference_sha256:referenceHash,audio,visual})});
+          plan=await bridgeRequest('/edit-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instructions:text,engine:mode,reference_count:references.length,reference_sha256:referenceHash,audio,visual,motion})});
           plan.original_text=original;plan.warnings=[...(plan.warnings||[]),'Não executados: '+[...new Set(omitted)].join(', ')+'. A ponte recebeu uma versão compatível do pedido.'];
         }
         localPlan=plan;showPlan(plan);mode=plan.engine;text=plan.instructions;
       }
-      if(references.length&&!['reference','professional'].includes(mode))throw Error('Escolha Editar com referência ou Profissional em camadas, ou limpe as referências para usar outro modo.');
-      const useBatch=['reference','professional'].includes(mode)||videos.length>1;
+      if(references.length&&!['reference','professional','vision'].includes(mode))throw Error('Escolha Editar com referência ou Profissional em camadas, ou limpe as referências para usar outro modo.');
+      const useBatch=['reference','professional','vision'].includes(mode)||videos.length>1;
       if (mode === 'custom' && capabilities.custom && capabilities.api_version !== 2) throw Error('Esta ponte é antiga. Feche a janela antiga e inicie INICIAR_PONTE_N1.bat da pasta remake-vision-oficial.');
       if (!capabilities[mode]) throw Error('Modo indisponível. ' +
         (capabilities.missing?.[mode]?.length ? 'Instale: ' + capabilities.missing[mode].join(', ') : 'Atualize a Ponte N1.'));
@@ -313,6 +313,8 @@
         for (const [role,files] of [['reference',references],['video',videos]]) {
           for (let index=0;index<files.length;index++) {
             status('Enviando '+(role==='reference'?'referência ':'vídeo ')+(index+1)+' de '+files.length+'...');
+            const prepared=role==='video'&&mode==='vision'?window.VisionMotion?.uploadFor(files[index]):null;
+            if(prepared){ids[role].push(prepared);uploaded.push(prepared);continue;}
             const upload=await fetch(BRIDGE_URL+'/edit-assets?role='+role,{method:'POST',headers:{'Content-Type':'video/mp4','X-Video-Name':encodeURIComponent(files[index].name)},body:files[index]});
             const asset=await upload.json();
             if(!upload.ok||!asset.id)throw Error(asset.error||'Falha ao enviar arquivo.');
@@ -320,7 +322,7 @@
           }
         }
         uploadStarted=true; awaitingNewJob=true;
-        response=await fetch(BRIDGE_URL+'/edit-batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:ids.video,references:ids.reference,engine:mode,instructions:text,audio,visual})});
+        response=await fetch(BRIDGE_URL+'/edit-batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videos:ids.video,references:ids.reference,engine:mode,instructions:text,audio,visual,motion})});
       } else {
       status('Enviando vídeo para a Ponte Windows...');
       uploadStarted = true;
@@ -330,6 +332,7 @@
       }
       const data = await response.json();
       if (!response.ok) { uploadStarted = false; awaitingNewJob=false; throw Error(data.error || 'Falha no envio'); }
+      window.VisionMotion?.consumed();
       busy = true; dismissed = null; try { sessionStorage.removeItem('n1-dismissed-result'); } catch {} hideResult();
       $('ready-placeholder').textContent = 'Edição em andamento...';
       status('Vídeo recebido. Acompanhando a edição automaticamente.');
@@ -351,17 +354,13 @@
     if (downloading || busy || submitting || !known || draftDirty || awaitingNewJob || !resultReady) return;
     downloading = true; revision++; updateButtons();
     try {
+      // Downloads usam o fluxo padrão do navegador, inclusive no cliente embutido.
       let handle;
-      if (typeof window.showSaveFilePicker === 'function') {
-        try {
-          handle = await window.showSaveFilePicker({suggestedName: filename, types: [{description: 'Vídeo MP4', accept: {'video/mp4': ['.mp4']}}]});
-        } catch (error) {
-          if (error.name === 'AbortError') { status('Salvamento cancelado.'); return; }
-          if (!['SecurityError', 'NotSupportedError'].includes(error.name)) throw error;
-        }
-      }
       status('Baixando vídeo editado...');
-      const blob = await videoBlob(query);
+      const exportKind=$('vision-export')?.value||'mp4';
+      let blob;
+      if(exportKind==='mp4')blob=await videoBlob(query);
+      else {const response=await fetch(BRIDGE_URL+'/edit-artifact?kind='+exportKind+(query?'&'+query.slice(1):''));if(!response.ok){const data=await response.json();throw Error(data.error||'Formato indisponível.');}blob=await response.blob();}
       if (handle) {
         const writer = await handle.createWritable(); await writer.write(blob); await writer.close();
         status('Vídeo salvo na pasta escolhida.');
@@ -375,7 +374,7 @@
     } catch (error) { status('Falha ao salvar: ' + safeError(error.message) + '. Tente baixar novamente.'); }
     finally { downloading = false; updateButtons(); schedule(); }
   }
-  result.onclick=()=>downloadResult(resultQuery,resultName);
+  result.onclick=()=>{const kind=$('vision-export')?.value||'mp4';return downloadResult(resultQuery,kind==='cover'?'VISION_capa.jpg':kind==='srt'?'VISION_legendas.srt':resultName.replace('Remake_Vision','VISION'));};
   remove.onclick = async () => {
     if (busy || downloading || submitting || !known || !output || !lastJob || draftDirty || awaitingNewJob || !resultReady) return;
     const target=output, job=lastJob, item=resultQuery?selectedIndex:null;
@@ -426,6 +425,7 @@
     engine.value = $('edit-reference').files.length ? (engine.value==='professional'?'professional':'reference') : 'custom'; modeChanged();
     styleStatus.textContent = 'Estilo carregado. Você pode ajustar as instruções.';
   };
+  window.addEventListener('vision-busy',updateButtons);
   window.addEventListener('focus', check);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   window.addEventListener('pagehide', () => { clearPreview(); if (rawURL) URL.revokeObjectURL(rawURL); rawURL = null; });

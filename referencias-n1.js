@@ -1,5 +1,6 @@
 (() => {
 let referenceURL, galleryURLs=[], localRows=[], localNotice='', renderVersion=0;
+const lazyObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;const video=entry.target;if(video.dataset.source){video.preload='metadata';video.src=video.dataset.source;delete video.dataset.source;}lazyObserver.unobserve(video);}},{rootMargin:'160px'}):null;
 const goals=['Alcance / viral','Autoridade','Engajamento','Vendas','Geral'];
 const CATEGORY_KEY='n1-reel-categories-v1';
 let categoryOverrides={};
@@ -87,8 +88,10 @@ function cardFor(row){
   card.dataset.referenceKey=identity(row.sha256||row.id);
   video.controls=true;video.playsInline=true;video.preload='none';enableReferenceAudio(video);
   video.setAttribute('aria-label','Prévia de '+(row.title||row.file?.name||row.name));
-  if(row.file){const url=URL.createObjectURL(row.file);galleryURLs.push(url);video.src=url;}
-  else {video.crossOrigin='anonymous';video.src=BRIDGE_URL+row.url;card.dataset.localReference=row.id;}
+  if(row.file){const url=URL.createObjectURL(row.file);galleryURLs.push(url);video.dataset.source=url;}
+  else {video.crossOrigin='anonymous';video.dataset.source=BRIDGE_URL+row.url;card.dataset.localReference=row.id;}
+  if(lazyObserver)lazyObserver.observe(video);else {video.src=video.dataset.source;delete video.dataset.source;}
+  video.addEventListener('loadeddata',()=>{if(video.poster)return;try{const canvas=document.createElement('canvas');canvas.width=180;canvas.height=320;canvas.getContext('2d').drawImage(video,0,0,180,320);video.poster=canvas.toDataURL('image/jpeg',.7);}catch{}},{once:true});
   const title=document.createElement('strong');title.textContent=row.title||row.file?.name||row.name;title.title=row.file?.name||row.name;
   const label=document.createElement('small');label.textContent=row.goal+' · '+(row.file?'Neste navegador':'No computador');
   const category=document.createElement('label');category.className='reel-category';category.textContent='Categoria deste Reel';
