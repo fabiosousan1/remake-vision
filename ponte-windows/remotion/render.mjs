@@ -18,7 +18,7 @@ async function removeTemporary(path,prefix){
  await rm(absolute,{recursive:true,force:true});
 }
 const compositionId=props.compositionId||'RemakeVision';
-if(!['RemakeVision','N1Professional'].includes(compositionId))throw Error('Composicao desconhecida');
+if(!['VISIONPro','RemakeVision','N1Professional'].includes(compositionId))throw Error('Composicao desconhecida');
 const renderScale=Number(props.renderScale||1);
 if(![.5,1].includes(renderScale))throw Error('Escala de render invalida');
 const browserExecutable=process.env.REMOTION_BROWSER_EXECUTABLE||[
@@ -34,6 +34,6 @@ try{
  console.log('Remotion: carregando navegador');
  const composition=await selectComposition({serveUrl,id:compositionId,inputProps,browserExecutable});
  let lastProgress=-1;
- await renderMedia({serveUrl,composition,inputProps,codec:'h264',pixelFormat:'yuv420p',colorSpace:'bt709',audioCodec:'aac',outputLocation:resolve(output),scale:renderScale,concurrency:1,browserExecutable,
-  onProgress:({progress})=>{const percent=Math.floor(progress*10)*10;if(percent>lastProgress){lastProgress=percent;console.log('Remotion: '+percent+'%')}}});
+ await renderMedia({serveUrl,composition,inputProps,codec:'h264',pixelFormat:'yuv420p',colorSpace:'bt709',audioCodec:'aac',outputLocation:resolve(output),scale:renderScale,concurrency:compositionId==='VISIONPro'?2:1,browserExecutable,
+  onProgress:({progress})=>{const percent=Math.floor(progress*10)*10;if(percent>lastProgress){lastProgress=percent;console.log('Remotion: '+percent+'%');if(compositionId==='VISIONPro')console.log('N1_PROGRESS '+JSON.stringify({phase:'compondo',percent}))}}});
 }finally{await removeTemporary(tmp,'remake-vision-');if(serveUrl&& !serveUrl.startsWith('http'))await removeTemporary(serveUrl,'remotion-webpack-bundle-');}

@@ -62,9 +62,17 @@ def validate_batch(payload,store):
     if any(not isinstance(token,str) for token in videos+references):raise ValueError('Uploads inválidos.')
     if len(set(videos))!=len(videos) or len(set(references))!=len(references):raise ValueError('O lote contém uploads duplicados.')
     engine=payload.get('engine','reference')
-    if engine not in ('reference','professional','basic','custom','remotion'):raise ValueError('Modo de edição inválido.')
+    if engine not in ('reference','professional','basic','custom','remotion','vision'):raise ValueError('Modo de edição inválido.')
     instructions=payload.get('instructions','')
     from instrucoes_n1 import prepare
+    if engine=='vision':
+        from vision_profissional_n1 import settings,validate_captions
+        motion=settings(payload.get('motion') or {})
+        assets=[store.get(token,'video') for token in videos]
+        if payload.get('motion',{}).get('captions') is not None:
+            if len(videos)!=1:raise ValueError('Legendas corrigidas são aplicadas a um vídeo por vez.')
+            motion['captions']=validate_captions(payload['motion']['captions'],assets[0]['duration'])
+        return {'engine':'vision','instructions':'','motion':motion,'instruction_plan':{'engine':'vision','applied':['Preset '+motion['preset'],'Motion e som guiados pela sua fala'],'warnings':['Não reconstrói automaticamente todos os efeitos da referência.']},'videos':assets,'references':[store.get(token,'reference') for token in references]}
     plan=prepare(instructions,engine,len(references),audio=payload.get('audio'),visual=payload.get('visual'));engine=plan['engine'];instructions=plan['instructions']
     if engine in ('reference','professional') and not references:raise ValueError('Selecione uma referência para este modo.')
     if engine not in ('reference','professional') and references:raise ValueError('Use o modo Editar com referência ou Profissional em camadas para aplicar os vídeos de referência.')

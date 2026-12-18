@@ -93,6 +93,10 @@ def make_music(path,style='suave'):
 
 
 def cue_plan(duration,scene_plan=None):
+    if isinstance((scene_plan or {}).get('audioCues'),list):
+        cues=scene_plan['audioCues']
+        if any(not isinstance(c,dict) or c.get('kind') not in ('whoosh','pop','tick','impact') or not isinstance(c.get('time'),(int,float)) or not math.isfinite(c['time']) or not 0<=c['time']<duration for c in cues):raise ValueError('Marcações de som inválidas.')
+        return cues
     cues=[]
     scenes=(scene_plan or {}).get('scenes',[])
     if not scenes:scenes=[{'start':0,'end':duration,'kind':'opening'}]
@@ -121,7 +125,7 @@ def make_sfx(path,duration,cues):
             noise=np.convolve(noise,np.ones(7,dtype=np.float32)/7,mode='same')
             value=noise*np.sin(np.pi*np.arange(length)/length)**2*.5
         else:
-            frequency=520 if cue['kind']=='pop' else 110
+            frequency=1100 if cue['kind']=='tick' else 520 if cue['kind']=='pop' else 110
             value=np.sin(2*np.pi*(frequency*t-100*t*t))*np.exp(-t*(45 if cue['kind']=='pop' else 28))*.6
             value*=np.minimum(1,t/.004)
         pan=cue.get('pan',0)
@@ -146,12 +150,13 @@ def mix_video(video,output,instructions='trilha sonora, efeitos sonoros',scene_p
         make_sfx(sfx,duration,cues)
         # Reserva de cauda para os filtros de normalização liberarem a última
         # sílaba; somente depois do mix o áudio é limitado à duração do vídeo.
-        voice=f'[0:a]apad=whole_dur={duration+1},loudnorm=I=-16:TP=-3:LRA=11,aresample=48000,aformat=channel_layouts=stereo,asplit=2[voice][side];' if has_voice else f'anullsrc=r=48000:cl=stereo,atrim=duration={duration+1},asplit=2[voice][side];'
+        voice=f'[0:a]apad=whole_dur={duration+1},loudnorm=I=-16:TP=-3:LRA=11,aresample=48000,aformat=channel_layouts=stereo,asplit=3[voice][side][fxside];' if has_voice else f'anullsrc=r=48000:cl=stereo,atrim=duration={duration+1},asplit=3[voice][side][fxside];'
         graph=(voice+f'[1:a]aresample=48000,volume={.18 if config["music"] else 0},afade=t=in:d=0.5,'
                f'afade=t=out:st={max(0,duration-.7):.4f}:d=0.7[music];'
                '[music][side]sidechaincompress=threshold=.06:ratio=6:attack=15:release=300[bed];'
                f'[2:a]aresample=48000,volume={.25 if config["sfx"] else 0}[fx];'
-               f'[voice][bed][fx]amix=inputs=3:duration=first:normalize=0,loudnorm=I=-16:TP=-2:LRA=11,aresample=48000,atrim=duration={duration}[audio]')
+               f'[fx][fxside]sidechaincompress=threshold=.09:ratio=3:attack=5:release=120[duckfx];'
+               f'[voice][bed][duckfx]amix=inputs=3:duration=first:normalize=0,loudnorm=I=-16:TP=-2:LRA=11,aresample=48000,atrim=duration={duration}[audio]')
         subprocess.run(['ffmpeg','-nostdin','-n','-v','error','-i',str(source),'-stream_loop','-1','-i',str(music),'-i',str(sfx),
                         '-filter_complex',graph,'-map','0:v:0','-map','[audio]','-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
                         '-t',str(duration),'-movflags','+faststart',str(target)],check=True,timeout=1800)

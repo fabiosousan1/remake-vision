@@ -19,5 +19,6 @@ def public_payload(value,key=''):
     if isinstance(value,list):return [public_payload(v,key) for v in value]
     if key=='output':return result_id(value)
     if key=='error':return message(value)
+    if isinstance(value,str) and value in {'ffmpeg','ffprobe','faster-whisper','opencv-python','fonttools','node','onnxruntime'}:return value
     if isinstance(value,str) and INTERNAL.search(value):return message(value)
     return value

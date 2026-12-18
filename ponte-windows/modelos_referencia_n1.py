@@ -8,6 +8,9 @@ from modelo_infografico_n1 import template as infographic_template, describe_pla
 
 def analyze_batch(references, engine):
     """Reutiliza medições reais só quando o conteúdo completo coincide com o cache."""
+    if engine=='vision':
+        from vision_ritmo_n1 import analyze
+        return analyze(references)
     if engine=='reference' and len(references)==1:
         with Path(references[0]).open('rb') as stream:
             digest=hashlib.file_digest(stream,'sha256').hexdigest()
@@ -78,6 +81,8 @@ def scene_details(target):
     path=Path(target).with_suffix('.modelo.json')
     if not path.is_file():return None
     plan=json.loads(path.read_text(encoding='utf-8'))
+    if plan.get('compositionId')=='VISIONPro':
+        return {'model':plan['templateId'],'timing':'Sua fala, palavra a palavra','output_kind':'full','duration':plan['duration'],'scenes':plan['scenes']}
     if plan.get('compositionId') not in ('N1SceneModel','N1Infographic','N1ReferenceCards','N1PresenterLayers'):return None
     return {'model':plan['templateId'],'timing':plan['timingPolicy'],'output_kind':plan.get('outputKind','full'),'duration':plan.get('duration'),'visual':plan.get('visual'),
             'scenes':[{key:s[key] for key in ('title','start','end','layers')} for s in plan['scenes']]}

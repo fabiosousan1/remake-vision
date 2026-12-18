@@ -1,0 +1,131 @@
+"""Plano de motion autoral: uma timeline para imagem, legenda e som."""
+from pathlib import Path
+import hashlib,json,math,re,subprocess,tempfile
+from midia_n1 import probe,validate_output
+
+ROOT=Path(__file__).resolve().parent
+PRESETS={
+ 'autoridade':{'label':'Autoridade','zoom':1.065,'every':4,'grade':'contrast(1.04) saturate(.96)','music':'suave'},
+ 'impacto':{'label':'Impacto','zoom':1.12,'every':2,'grade':'contrast(1.08) saturate(1.05)','music':'energetica'},
+ 'tutorial':{'label':'Tutorial','zoom':1.045,'every':3,'grade':'contrast(1.02) saturate(1.0)','music':'suave'}}
+COLORS={'lima':'#D7FF62','laranja':'#FF962E'}
+STOP=set('a o as os de do da dos das e é em no na nos nas um uma para por que se eu você ele ela isso com não muito tem ter mais ao me meu sua seu'.split())
+
+def settings(value):
+    if not isinstance(value,dict):raise ValueError('Escolha um preset de edição.')
+    preset=value.get('preset','impacto')
+    if preset not in PRESETS:raise ValueError('Preset inválido.')
+    brand=value.get('brand') or {}
+    if not isinstance(brand,dict):raise ValueError('Marca inválida.')
+    cleaned={}
+    for key,limit,default in [('name',36,'VISION'),('signature',60,''),('cta',80,'')]:
+        text=brand.get(key,default)
+        if not isinstance(text,str) or len(text)>limit or any(ord(c)<32 for c in text):raise ValueError('Texto da marca inválido.')
+        cleaned[key]=text.strip()
+    color=brand.get('color','lima')
+    if color not in COLORS:raise ValueError('Escolha lima ou laranja para a marca.')
+    cleaned.update(color=color,accent=COLORS[color],displayFont='VisionAnton',captionFont='VisionMontserrat')
+    logo=brand.get('logo','')
+    if logo:
+        import base64,io
+        from PIL import Image
+        if not isinstance(logo,str) or len(logo)>280000 or not logo.startswith('data:image/png;base64,'):raise ValueError('Use um logo PNG de até 200 KB.')
+        try:
+            raw=base64.b64decode(logo.split(',')[1],validate=True)
+            with Image.open(io.BytesIO(raw)) as image:
+                if image.format!='PNG' or image.width>2048 or image.height>2048:raise ValueError()
+                image.verify()
+        except Exception as exc:raise ValueError('Logo PNG inválido.') from exc
+    cleaned['logo']=logo
+    burn=value.get('burnCaptions',True)
+    if type(burn) is not bool:raise ValueError('Opção de legenda inválida.')
+    audio=value.get('audio',{'music':True,'sfx':True})
+    if not isinstance(audio,dict) or any(type(audio.get(k,True)) is not bool for k in ('music','sfx')):raise ValueError('Opção de som inválida.')
+    return {'preset':preset,'brand':cleaned,'burnCaptions':burn,'audio':{'music':audio.get('music',True),'sfx':audio.get('sfx',True)}}
+
+def validate_captions(captions,duration):
+    if not isinstance(captions,list) or len(captions)>12000:raise ValueError('Transcrição inválida.')
+    result=[];last=-1
+    for word in captions:
+        if not isinstance(word,dict):raise ValueError('Palavra inválida.')
+        a,b=word.get('startMs'),word.get('endMs');text=word.get('text')
+        if type(a) not in (int,float) or type(b) not in (int,float) or not math.isfinite(a+b) or not 0<=a<b<=duration*1000+1 or a<last:
+            raise ValueError('Corrija os tempos das palavras; use ordem crescente dentro do vídeo.')
+        if not isinstance(text,str) or not text.strip() or len(text)>80 or any(ord(c)<32 for c in text):raise ValueError('Cada palavra deve ter de 1 a 80 caracteres.')
+        result.append({'startMs':round(a),'endMs':round(b),'text':text.strip(),'timestampMs':round((a+b)/2),'confidence':word.get('confidence')})
+        last=a
+    return result
+
+def transcribe(source):
+    from modelo_camadas_n1 import words_for
+    data=probe(source);duration=float(data['format']['duration'])
+    words=words_for(source)
+    captions=[{'startMs':max(0,round(a*1000)),'endMs':min(round(duration*1000),round(b*1000)),'text':t,'timestampMs':round((a+b)*500),'confidence':None} for a,b,t in words if b>a and a<duration]
+    return validate_captions(captions,duration)
+
+def pages(captions):
+    groups=[];group=[]
+    for w in captions:
+        if group and (len(group)>=4 or sum(len(x['text'])+1 for x in group)+len(w['text'])>29 or w['endMs']-group[0]['startMs']>2100 or w['startMs']-group[-1]['endMs']>450):groups.append(group);group=[]
+        group.append(w)
+    if group:groups.append(group)
+    return groups
+
+def build_plan(duration,captions,config,reference_profile=None):
+    cfg=settings(config);preset=PRESETS[cfg['preset']];captions=validate_captions(captions,duration)
+    groups=pages(captions);events=[];cues=[];last_end=-1;last_start=-10
+    # O ritmo medido apenas regula a frequência; não importa palavras, imagens ou marcas da referência.
+    rhythm=max(2.8,min(6.5,float((reference_profile or {}).get('ritmo',4))))
+    for i,g in enumerate(groups):
+        if i%preset['every'] and i!=0:continue
+        numeric=next((w for w in g if re.fullmatch(r'\d{1,5}[%.,]?\d*',w['text'].strip('!?:;'))),None)
+        word=numeric or max((w for w in g if w['text'].lower().strip('.,!?') not in STOP),key=lambda w:len(w['text']),default=g[0])
+        start=round(word['startMs']/1000*30)/30
+        if start<last_end+.25 or start-last_start<rhythm*.6:continue
+        end=min(duration,start+(1.35 if cfg['preset']=='impacto' else 1.7))
+        if end-start<.2:continue
+        number=re.fullmatch(r'(\d{1,5})([%.,]?\d*)',word['text'].strip('!?:;'))
+        kind='number' if number else 'word' if not events or len(events)%2==0 else 'card'
+        title=word['text'].strip('.,!?') if kind!='card' else ' '.join(w['text'] for w in g)
+        event={'id':'event-'+str(i),'kind':kind,'start':start,'end':end,'title':title,'value':int(number[1]) if number else None,'suffix':number[2] if number else '',
+               'zoom':preset['zoom'],'entryFrames':8,'exitFrames':8,'layers':['original-video','motion-graphic','karaoke','original-voice']}
+        events.append(event);cues.append({'time':start,'kind':'whoosh' if kind=='card' else 'pop','pan':0})
+        if kind=='card':cues.append({'time':round((start+8/30)*30)/30,'kind':'pop','pan':0})
+        if kind=='number':
+            for n in range(1,5):
+                when=round((start+n*.11)*30)/30
+                if when<end:cues.append({'time':when,'kind':'tick','pan':0})
+        last_end=end;last_start=start
+    hook=' '.join(w['text'] for w in (groups[0] if groups else []))
+    plan={**cfg,'compositionId':'VISIONPro','templateId':'vision-pro-v1','duration':duration,'fps':30,'width':1080,'height':1920,
+          'words':[{'start':w['startMs']/1000,'end':w['endMs']/1000,'text':w['text']} for w in captions],
+          'captions':captions,'pages':groups,'scenes':events,'audioCues':cues,'hook':hook,'grade':preset['grade'],
+          'safeZone':{'left':90,'right':180,'top':220,'bottom':360},'referenceRhythm':rhythm,
+          'limitations':['Preset autoral guiado pela fala e pelo ritmo medido da referência. Não reconstrói todos os efeitos de qualquer referência.',
+                         'B-roll de terceiros e afirmações não são adicionados automaticamente. A fala e o arquivo original são preservados.']}
+    return plan
+
+def srt(captions):
+    def stamp(ms):
+        n=round(ms);return f'{n//3600000:02}:{n//60000%60:02}:{n//1000%60:02},{n%1000:03}'
+    return '\n\n'.join(f'{i+1}\n{stamp(g[0]["startMs"])} --> {stamp(g[-1]["endMs"])}\n'+ ' '.join(w['text'] for w in g) for i,g in enumerate(pages(captions)))+'\n'
+
+def edit(source,target,config,profile=None):
+    source,target=validate_output(source,target);duration=float(probe(source)['format']['duration'])
+    captions=config.get('captions')
+    if captions is None:captions=transcribe(source)
+    plan=build_plan(duration,captions,config,profile)
+    root=ROOT/'remotion'
+    with tempfile.TemporaryDirectory(prefix='vision_pro_') as tmp:
+        manifest=Path(tmp)/'plan.json';manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
+        subprocess.run(['node',str(root/'render.mjs'),str(source),str(manifest),str(target)],cwd=root,check=True,timeout=7200)
+    target.with_suffix('.modelo.json').write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding='utf-8')
+    from sonorizacao_n1 import apply_audio
+    sound=[]
+    if plan['audio']['music']:sound.append('musica '+PRESETS[plan['preset']]['music'])
+    if plan['audio']['sfx']:sound.append('efeitos sonoros')
+    if sound:apply_audio(target,', '.join(sound))
+    target.with_suffix('.srt').write_text(srt(plan['captions']),encoding='utf-8')
+    cover_time=min(max(0,duration-.04),plan['scenes'][0]['start']+.4 if plan['scenes'] else duration/2)
+    subprocess.run(['ffmpeg','-nostdin','-n','-v','error','-ss',str(cover_time),'-i',str(target),'-frames:v','1','-update','1',str(target.with_suffix('.jpg'))],check=True,timeout=120)
+    return plan

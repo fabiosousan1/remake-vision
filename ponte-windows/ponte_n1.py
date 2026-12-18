@@ -157,15 +157,18 @@ def edit_capabilities():
     from modelos_referencia_n1 import public_models
     from recorte_n1 import available as cutout_available
     from estilos_visuais_n1 import catalog as visual_catalog
-    return {'visual_styles':visual_catalog(),'advanced_layers':cutout_available(),'short_preview':True,'scene_models':public_models(not custom_missing,not professional_missing),'api_version':2,'instruction_plan':True,'audio_mixing':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
+    vision_missing=professional_missing+[name for name in ('public/fonts/Anton.ttf','src/VisionPro.jsx') if not (root/'remotion'/name).is_file()]
+    return {'vision':not vision_missing,'vision_presets':['autoridade','impacto','tutorial'],'transcript_editor':True,'export_artifacts':True,'visual_styles':visual_catalog(),'advanced_layers':cutout_available(),'short_preview':True,'scene_models':public_models(not custom_missing,not professional_missing),'api_version':2,'instruction_plan':True,'audio_mixing':True,'max_instructions':100000,'delete_result':True,'basic': not missing, 'remotion': not missing and remotion_ready,
             'custom': not custom_missing, 'reference':not custom_missing,'professional':not professional_missing,'batch':True,'max_batch_videos':30,'max_references':10,
             'presets': list(PRESETS),'remotion_version':remotion_version,
-            'missing': {'basic': missing, 'custom': custom_missing,
+            'missing': {'vision':vision_missing,'basic': missing, 'custom': custom_missing,
                         'reference':custom_missing,'professional':professional_missing,'remotion': missing + ([] if remotion_ready else ['Remotion (INSTALAR_REMOTION.bat)'])}}
 
-def render_edit(source,target,engine,instructions,references=(),profile=None):
+def render_edit(source,target,engine,instructions,references=(),profile=None,motion=None):
     log=target.with_suffix('.log');root=Path(__file__).resolve().parent
     command=[sys.executable,str(root/'motor_hibrido_n1.py'),'edicao','--engine',engine,'--video',str(source),'--saida',str(target),'--instructions',instructions]
+    if engine=='vision':
+        request=target.with_suffix('.request.json');request.write_text(json.dumps(motion or {},ensure_ascii=False),encoding='utf-8');command.extend(['--edit-plan',str(request)])
     for reference in references:command.extend(['--reference',str(reference)])
     if profile:command.extend(['--reference-profile',str(profile)])
     with edit_lock:edit_state['progress_log']=str(log)
@@ -202,7 +205,8 @@ def batch_worker(batch):
             with edit_lock:
                 edit_state['items'][index]['status']='running';edit_state['current']=index+1;save_edit_state()
             try:
-                log=render_edit(asset['path'],target,batch['engine'],batch['instructions'],[r['path'] for r in batch['references']],profile_path)
+                args=(asset['path'],target,batch['engine'],batch['instructions'],[r['path'] for r in batch['references']],profile_path)
+                log=render_edit(*args,motion=batch['motion']) if batch['engine']=='vision' else render_edit(*args)
                 from modelos_referencia_n1 import scene_details
                 details=scene_details(target)
                 with edit_lock:
@@ -247,14 +251,16 @@ def edit_worker(source, engine="basic", instructions=""):
 
 class EditorHandler(Handler):
     def do_GET(self):
-        static={'/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html','/plataformas-n1.js':'plataformas-n1.js','/biblioteca-links-n1.js':'biblioteca-links-n1.js','/captacao-n1.js':'captacao-n1.js','/referencias-pesquisadas-n1.json':'referencias-pesquisadas-n1.json','/COMANDO_REFERENCIAS_N1.txt':'COMANDO_REFERENCIAS_N1.txt'}
+        from vision_api_n1 import handle
+        if handle(self,'GET',asset_store,edit_state,edit_lock,EDIT_FOLDER):return
+        static={'/vision-pro.js':'vision-pro.js','/vision-pro.css':'vision-pro.css','/ponte-windows/remotion/public/fonts/Anton.ttf':'ponte-windows/remotion/public/fonts/Anton.ttf','/ponte-windows/remotion/public/fonts/Montserrat.ttf':'ponte-windows/remotion/public/fonts/Montserrat.ttf','/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html','/plataformas-n1.js':'plataformas-n1.js','/biblioteca-links-n1.js':'biblioteca-links-n1.js','/captacao-n1.js':'captacao-n1.js','/referencias-pesquisadas-n1.json':'referencias-pesquisadas-n1.json','/COMANDO_REFERENCIAS_N1.txt':'COMANDO_REFERENCIAS_N1.txt'}
         pathname=urlparse(self.path).path
         if pathname in static:
             path=Path(__file__).resolve().parent.parent/static[pathname]
             if not path.is_file(): return self.reply(404,{'error':'Interface ausente'})
             content=path.read_bytes()
             self.send_response(200)
-            self.send_header('Content-Type',{'.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.txt':'text/plain; charset=utf-8'}.get(path.suffix,'text/html; charset=utf-8'))
+            self.send_header('Content-Type',{'.css':'text/css; charset=utf-8','.ttf':'font/ttf','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.txt':'text/plain; charset=utf-8'}.get(path.suffix,'text/html; charset=utf-8'))
             self.send_header('Content-Length',str(len(content)));self.send_header('Cache-Control','no-store')
             self.end_headers();self.wfile.write(content);return
         if pathname=='/favicon.ico':
@@ -303,6 +309,8 @@ class EditorHandler(Handler):
             return
         return super().do_GET()
     def do_POST(self):
+        from vision_api_n1 import handle
+        if handle(self,'POST',asset_store,edit_state,edit_lock,EDIT_FOLDER):return
         pathname=urlparse(self.path).path
         if pathname=='/edit-delete':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
@@ -347,6 +355,10 @@ class EditorHandler(Handler):
                 if not 0<length<=1500000:return self.reply(413,{'error':'Pedido de plano muito grande'})
                 payload=json.loads(self.rfile.read(length))
                 if not isinstance(payload,dict):raise ValueError('Plano inválido.')
+                if payload.get('engine')=='vision':
+                    from vision_profissional_n1 import settings
+                    config=settings(payload.get('motion') or {})
+                    return self.reply(200,{'engine':'vision','instructions':'','applied':['Preset '+config['preset'],'Palavras, movimentos e sons sincronizados'],'warnings':['Revise a transcrição. O preset não é uma cópia exata da referência.']})
                 from instrucoes_n1 import prepare
                 from modelos_referencia_n1 import describe_plan
                 plan=prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0),audio=payload.get('audio'),visual=payload.get('visual'))

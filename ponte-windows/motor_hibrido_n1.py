@@ -19,9 +19,10 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("task",choices=sorted(LOCAL|CLOUD))
     p.add_argument("--video")
+    p.add_argument("--edit-plan")
     p.add_argument("--saida")
     p.add_argument("--instructions",default="")
-    p.add_argument("--engine",choices=['basic','custom','remotion','reference','professional'],default='custom')
+    p.add_argument("--engine",choices=['basic','custom','remotion','reference','professional','vision'],default='custom')
     p.add_argument('--reference',action='append',default=[])
     p.add_argument('--reference-profile')
     p.add_argument('--search')
@@ -58,6 +59,12 @@ def main():
         elif a.task == 'cortes' or a.engine == 'basic':
             from editor_n1 import edit
             edit(source,target,subtitle=a.task!='cortes' and not a.sem_legendas)
+        elif a.engine=='vision':
+            if not a.edit_plan:p.error('Informe o plano de edição.')
+            from vision_profissional_n1 import edit
+            config=json.loads(Path(a.edit_plan).read_text(encoding='utf-8'))
+            profile=json.loads(Path(a.reference_profile).read_text(encoding='utf-8')) if a.reference_profile else None
+            edit(source,target,config,profile)
         elif a.engine in ('reference','professional'):
             if not a.reference:p.error('Informe --reference para editar com referência')
             if a.engine=='professional':
@@ -71,7 +78,7 @@ def main():
             edit(source,target,subtitle=not a.sem_legendas)
         else:
             subprocess.run([sys.executable,str(root/"editor_n1_v14.py"),str(source),str(target),"--instructions",a.instructions],check=True)
-        if a.task=='edicao':
+        if a.task=='edicao' and a.engine!='vision':
             from instrucoes_n1 import prepare
             from sonorizacao_n1 import apply_audio
             sound_plan=prepare(a.instructions,a.engine,len(a.reference))
