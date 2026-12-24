@@ -5,7 +5,7 @@ from midia_n1 import probe,validate_output
 
 ROOT=Path(__file__).resolve().parent
 PRESETS={
- 'autoridade':{'label':'Autoridade','zoom':1.065,'every':4,'grade':'contrast(1.04) saturate(.96)','music':'suave'},
+ 'autoridade':{'label':'Autoridade Cinematográfica Editorial','zoom':1.055,'every':2,'grade':'contrast(1.06) saturate(.94) brightness(1.02) sepia(.07)','music':'suave'},
  'impacto':{'label':'Impacto Pro','zoom':1.16,'every':2,'grade':'contrast(1.09) saturate(1.07) brightness(1.03)','music':'energetica'},
  'tutorial':{'label':'Tutorial','zoom':1.045,'every':3,'grade':'contrast(1.02) saturate(1.0)','music':'suave'}}
 COLORS={'lima':'#D7FF62','laranja':'#FF962E'}
@@ -72,10 +72,23 @@ def pages(captions):
     if group:groups.append(group)
     return groups
 
+
+def cinematic_variant(text):
+    """Imagem grande automática ligada à palavra/frase real da fala."""
+    t=text.lower()
+    if 'chatgpt' in t or 'ferramenta' in t:return 'tool'
+    if any(k in t for k in ('comentou','compartilhou','ninguém','ninguem')):return 'storyboard'
+    if 'cinco posts' in t or ('instagram' in t and 'crie' in t):return 'search'
+    if any(k in t for k in ('público','publico','dúvida','duvida','dificuldade')):return 'storyboard'
+    if 'me segue' in t or 'seguir' in t and 'prática' in t:return 'comment'
+    if any(k in t for k in ('diferença','diferenca','antes','depois')):return 'before-after'
+    return None
+
 def build_plan(duration,captions,config,reference_profile=None):
     cfg=settings(config);preset=PRESETS[cfg['preset']];captions=validate_captions(captions,duration)
     groups=pages(captions);events=[];cues=[];last_end=-1;last_start=-10
     pro=cfg['preset']=='impacto'
+    cinematic=cfg['preset']=='autoridade'
     # O ritmo medido apenas regula a frequência; não importa palavras, imagens ou marcas da referência.
     rhythm=max(2.8,min(6.5,float((reference_profile or {}).get('ritmo',4))))
     hook=' '.join(w['text'] for w in (groups[0] if groups else []))
@@ -87,42 +100,66 @@ def build_plan(duration,captions,config,reference_profile=None):
                     'layers':['original-video','hook-title','flash','karaoke','original-voice']}
         cues.append({'time':1/30,'kind':'impact','pan':0})
         last_end=hook_end;last_start=0
+    elif cinematic and hook and duration>=1:
+        hook_end=min(duration,2.45)
+        hook_scene={'id':'authority-opening','kind':'authority-opening','effect':'cinematic-opening','start':0,'end':hook_end,'title':hook,
+                    'zoom':1.045,'entryFrames':14,'exitFrames':12,'flashFrames':0,
+                    'layers':['original-video','editorial-split','outline-title','brand-signature','karaoke','original-voice']}
+        cues.append({'time':8/30,'kind':'whoosh','pan':0})
+        last_end=hook_end;last_start=0
     for i,g in enumerate(groups):
         if i%preset['every'] and i!=0:continue
         numeric=next((w for w in g if re.fullmatch(r'\d{1,5}[%.,]?\d*',w['text'].strip('!?:;'))),None)
         word=numeric or max((w for w in g if w['text'].lower().strip('.,!?') not in STOP),key=lambda w:len(w['text']),default=g[0])
         start=round(word['startMs']/1000*30)/30
-        if start<last_end+.25 or start-last_start<rhythm*.6:continue
-        end=min(duration,start+(1.35 if pro else 1.7))
+        if start<last_end+.25 or start-last_start<rhythm*(.38 if cinematic else .6):continue
+        end=min(duration,start+(1.35 if pro else 2.05 if cinematic else 1.7))
         if end-start<.2:continue
         number=re.fullmatch(r'(\d{1,5})([%.,]?\d*)',word['text'].strip('!?:;'))
         kind='number' if number else 'word' if not events or len(events)%2==0 else 'card'
         title=word['text'].strip('.,!?') if kind!='card' else ' '.join(w['text'] for w in g)
         # Impacto Pro alterna plano fechado e médio. Os outros presets mantêm o zoom contido original.
-        zoom=(1.18 if len(events)%2==0 else 1.10) if pro else preset['zoom']
-        effect={'word':'word-slam','card':'card-check','number':'number-count'}[kind] if pro else 'standard'
+        zoom=(1.18 if len(events)%2==0 else 1.10) if pro else (1.075 if len(events)%2==0 else 1.04) if cinematic else preset['zoom']
+        effect=({'word':'word-slam','card':'card-check','number':'number-count'}[kind] if pro else
+                {'word':'authority-word','card':'authority-step','number':'authority-number'}[kind] if cinematic else 'standard')
+        step=sum(1 for event in events if event['kind']=='card')+1 if cinematic and kind=='card' else None
+        group_text=' '.join(w['text'] for w in g)
+        variant=cinematic_variant(group_text) if cinematic else None
+        if variant in ('tool','search','comment') and kind!='number':kind='card'
+        camera=('push-in' if len(events)%3==0 else 'pan-right' if len(events)%3==1 else 'pan-left') if cinematic else None
         event={'id':'event-'+str(i),'kind':kind,'effect':effect,'start':start,'end':end,'title':title,'value':int(number[1]) if number else None,'suffix':number[2] if number else '',
-               'zoom':zoom,'punchIn':pro,'entryFrames':6 if pro else 8,'exitFrames':6 if pro else 8,
-               'layers':['original-video','motion-graphic','karaoke','original-voice']}
+               'zoom':zoom,'punchIn':pro or cinematic,'entryFrames':6 if pro else 12 if cinematic else 8,'exitFrames':6 if pro else 10 if cinematic else 8,
+               'step':step,'variant':variant,'camera':camera,'proofText':title if cinematic else None,
+               'layers':['original-video','editorial-split','receipt-card','karaoke','original-voice'] if cinematic else ['original-video','motion-graphic','karaoke','original-voice']}
         events.append(event)
         cue_kind='whoosh' if kind=='card' else 'impact' if pro and kind=='word' else 'pop'
         cues.append({'time':start,'kind':cue_kind,'pan':0})
-        if kind=='card':cues.append({'time':round((start+8/30)*30)/30,'kind':'pop','pan':0})
+        if kind=='card':cues.append({'time':round((start+(14 if cinematic else 8)/30)*30)/30,'kind':'pop','pan':0})
         if kind=='number':
             for n in range(1,5):
                 when=round((start+n*.11)*30)/30
                 if when<end:cues.append({'time':when,'kind':'tick','pan':0})
         last_end=end;last_start=start
+    if cinematic and events:
+        checklist=[]
+        for event in events:
+            if event['title'] not in checklist:checklist.append(event['title'])
+            if len(checklist)==3:break
+        card_events=[event for event in events if event['kind']=='card']
+        target=card_events[-1] if card_events else events[-1]
+        target['checklistItems']=checklist
     cues=sorted(cues,key=lambda cue:cue['time'])
-    plan={**cfg,'compositionId':'VISIONPro','templateId':'vision-impacto-pro-v2' if pro else 'vision-pro-v1','duration':duration,'fps':30,'width':1080,'height':1920,
+    plan={**cfg,'compositionId':'VISIONPro','templateId':'vision-impacto-pro-v2' if pro else 'vision-autoridade-cinematografica-editorial-v4-imagens-grandes' if cinematic else 'vision-pro-v1','duration':duration,'fps':30,'width':1080,'height':1920,
           'words':[{'start':w['startMs']/1000,'end':w['endMs']/1000,'text':w['text']} for w in captions],
           'captions':captions,'pages':groups,'scenes':events,'hookScene':hook_scene,
           'progressBar':bool(pro and duration>30),
-          'brandIntro':bool(pro and (cfg['brand'].get('name') or cfg['brand'].get('signature'))),
+          'cinematic':cinematic,'captionStyle':'clean' if cinematic else 'impact' if pro else 'standard',
+          'brandIntro':bool((pro or cinematic) and (cfg['brand'].get('name') or cfg['brand'].get('signature'))),
           'audioCues':cues,'hook':hook,'grade':preset['grade'],
           'safeZone':{'left':90,'right':180,'top':220,'bottom':360},'referenceRhythm':rhythm,
           'limitations':['Preset autoral guiado pela fala e pelo ritmo medido da referência. Não reconstrói todos os efeitos de qualquer referência.',
-                         'B-roll de terceiros e afirmações não são adicionados automaticamente. A fala e o arquivo original são preservados.']}
+                         'Imagens grandes são desenhadas localmente a partir da fala: celular social, perfil, comentário, compartilhar, seguir, livro 2D/3D, mini vídeo de exemplo, cartaz de filme, especialista, checklist e palavra gigante. Sem capa real, logo oficial, print real ou prova inventada.',
+                         'Isolamento do rosto por recorte depende de recurso local de remoção de fundo disponível na ponte; sem ele, usa janela limpa arredondada com zoom e rosto livre. A fala e o arquivo original são preservados.']}
     return plan
 
 def srt(captions):
