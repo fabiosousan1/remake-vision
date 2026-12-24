@@ -3,7 +3,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-import json, subprocess, threading, webbrowser, shutil, re, os, sys, time, copy
+import json, subprocess, threading, webbrowser, shutil, re, os, sys, time, copy, secrets, hmac
 import importlib.util
 from publico_n1 import public_payload, result_id
 from instrucoes_n1 import validate, PRESETS
@@ -11,9 +11,55 @@ from instrucoes_n1 import validate, PRESETS
 HOST="127.0.0.1"
 PORT=int(os.environ.get('N1_PORT','8765'))
 ORIGIN="https://fabiosousan1.github.io"
+OFFICIAL_PATH="/remake-vision/"
+PAIRING_HEADER="X-Vision-Pairing"
+MEDIA_TOKEN_TTL=600
+_media_tokens={}
+_media_lock=threading.Lock()
 DATA_DIR=Path(os.environ['N1_DATA_DIR']).resolve() if os.environ.get('N1_DATA_DIR') else Path.home()/"Downloads"
 FOLDER=DATA_DIR/"ESTILO_N1_Referencias"
 FOLDER.mkdir(parents=True,exist_ok=True)
+PAIRING_FILE=Path(os.environ['N1_PAIRING_FILE']).expanduser() if os.environ.get('N1_PAIRING_FILE') else DATA_DIR/".vision-pairing-code"
+def _normalize_pairing_code(value):
+    return re.sub(r'[^A-Za-z0-9]','',str(value or '')).upper()
+def _format_pairing_code(value):
+    value=_normalize_pairing_code(value)
+    return '-'.join(value[i:i+4] for i in range(0,len(value),4))
+def load_pairing_code():
+    try:
+        existing=_normalize_pairing_code(PAIRING_FILE.read_text(encoding='utf-8'))
+        if len(existing)>=12:
+            return _format_pairing_code(existing)
+    except OSError:
+        pass
+    alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    code=''.join(secrets.choice(alphabet) for _ in range(16))
+    PAIRING_FILE.parent.mkdir(parents=True,exist_ok=True)
+    temporary=PAIRING_FILE.with_suffix('.tmp')
+    temporary.write_text(_format_pairing_code(code)+'\n',encoding='utf-8')
+    try:temporary.chmod(0o600)
+    except OSError:pass
+    os.replace(temporary,PAIRING_FILE)
+    try:PAIRING_FILE.chmod(0o600)
+    except OSError:pass
+    return _format_pairing_code(code)
+PAIRING_CODE=load_pairing_code()
+def pairing_matches(value):
+    return bool(value) and hmac.compare_digest(_normalize_pairing_code(value),_normalize_pairing_code(PAIRING_CODE))
+def issue_media_token(digest):
+    token=secrets.token_urlsafe(32)
+    now=time.time()
+    with _media_lock:
+        for key,(value,expires) in list(_media_tokens.items()):
+            if expires<=now:del _media_tokens[key]
+        _media_tokens[token]=(digest,now+MEDIA_TOKEN_TTL)
+    return token
+def media_token_matches(token,digest):
+    with _media_lock:
+        value,expires=_media_tokens.get(token,(None,0))
+        if expires<=time.time():
+            _media_tokens.pop(token,None);return False
+    return bool(value) and hmac.compare_digest(value,digest)
 from biblioteca_reels_n1 import ReferenceLibrary,stream_video
 reference_library=ReferenceLibrary([FOLDER,DATA_DIR/'videos de referencias'])
 from tarefas_sociais_n1 import SocialJobs
@@ -55,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin",origin if origin in (ORIGIN,self.local_origin()) else ORIGIN)
         self.send_header("Vary","Origin")
         self.send_header("Access-Control-Allow-Methods","GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers","Content-Type, X-Video-Name, X-Edit-Instructions")
+        self.send_header("Access-Control-Allow-Headers","Content-Type, X-Video-Name, X-Edit-Instructions, X-Vision-Pairing")
         self.send_header("Access-Control-Allow-Private-Network","true")
         self.send_header("Cache-Control","no-store")
     def reply(self,code,obj):
@@ -66,8 +112,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
     def allowed(self):
         origin=self.headers.get('Origin')
-        if origin in (ORIGIN,self.local_origin()): return True
+        if origin==self.local_origin(): return True
+        if origin==ORIGIN:
+            referer=self.headers.get('Referer')
+            if not referer:return True
+            parsed=urlparse(referer)
+            return parsed.scheme=='https' and parsed.netloc=='fabiosousan1.github.io' and (parsed.path==OFFICIAL_PATH.rstrip('/') or parsed.path.startswith(OFFICIAL_PATH))
         return not origin and self.headers.get('Host')==self.local_origin().split('://')[1] and self.headers.get('Sec-Fetch-Site')=='same-origin'
+    def paired(self):
+        return pairing_matches(self.headers.get(PAIRING_HEADER))
+    def require_pairing(self):
+        if self.paired():return True
+        self.reply(401,{"error":"Pareamento necessário. Informe o código exibido na janela da ponte.","pairing_required":True,"paired":False})
+        return False
     def local_origin(self):
         return 'http://127.0.0.1:'+str(self.server.server_address[1])
     def do_OPTIONS(self):
@@ -75,13 +132,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(204);self.headers_cors();self.end_headers()
     def do_GET(self):
         if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
-        if self.path=="/status":
+        if urlparse(self.path).path=="/status":
+            if not self.paired():
+                return self.reply(200,{"ok":True,"service":"vision-bridge","version":2,"pairing_required":True,"paired":False})
             with lock: snapshot=dict(state)
-            return self.reply(200,{"ok":True,"folder":str(FOLDER),**snapshot})
+            return self.reply(200,{"ok":True,"service":"vision-bridge","version":2,"pairing_required":False,"paired":True,**snapshot})
         return self.reply(404,{"error":"Não encontrado"})
     def do_POST(self):
         if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
         if self.path!="/download":return self.reply(404,{"error":"Não encontrado"})
+        if not self.require_pairing():return
         if not self.headers.get("Content-Type","").startswith("application/json"):
             return self.reply(415,{"error":"Use JSON"})
         try:
@@ -96,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
                 if state["running"]:return self.reply(409,{"error":"Já existe um lote em andamento"})
                 state.update(running=True,done=0,total=len(urls),errors=[],current="",finished=False)
             threading.Thread(target=worker,args=(urls,),daemon=True).start()
-            return self.reply(202,{"ok":True,"accepted":len(urls),"folder":str(FOLDER)})
+            return self.reply(202,{"ok":True,"accepted":len(urls)})
         except Exception as e:return self.reply(400,{"error":str(e)})
 
 # Editor local: upload somente a partir da origem autorizada e do próprio computador.
@@ -260,7 +320,7 @@ class EditorHandler(Handler):
     def do_GET(self):
         from vision_api_n1 import handle
         if handle(self,'GET',asset_store,edit_state,edit_lock,EDIT_FOLDER):return
-        static={'/vision-pro.js':'vision-pro.js','/vision-pro.css':'vision-pro.css','/ponte-windows/remotion/public/fonts/Anton.ttf':'ponte-windows/remotion/public/fonts/Anton.ttf','/ponte-windows/remotion/public/fonts/Montserrat.ttf':'ponte-windows/remotion/public/fonts/Montserrat.ttf','/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html','/plataformas-n1.js':'plataformas-n1.js','/biblioteca-links-n1.js':'biblioteca-links-n1.js','/captacao-n1.js':'captacao-n1.js','/referencias-pesquisadas-n1.json':'referencias-pesquisadas-n1.json','/COMANDO_REFERENCIAS_N1.txt':'COMANDO_REFERENCIAS_N1.txt'}
+        static={'/vision-pro.js':'vision-pro.js','/vision-pro.css':'vision-pro.css','/ponte-windows/remotion/public/fonts/Anton.ttf':'ponte-windows/remotion/public/fonts/Anton.ttf','/ponte-windows/remotion/public/fonts/Montserrat.ttf':'ponte-windows/remotion/public/fonts/Montserrat.ttf','/': 'index.html','/index.html':'index.html','/editor-n1.js':'editor-n1.js','/referencias-n1.js':'referencias-n1.js','/studio.html':'studio.html','/plataformas-n1.js':'plataformas-n1.js','/biblioteca-links-n1.js':'biblioteca-links-n1.js','/captacao-n1.js':'captacao-n1.js','/referencias-pesquisadas-n1.json':'referencias-pesquisadas-n1.json','/COMANDO_REFERENCIAS_N1.txt':'COMANDO_REFERENCIAS_N1.txt','/privacy.html':'privacy.html','/terms.html':'terms.html'}
         pathname=urlparse(self.path).path
         if pathname in static:
             path=Path(__file__).resolve().parent.parent/static[pathname]
@@ -274,27 +334,39 @@ class EditorHandler(Handler):
             self.send_response(204);self.end_headers();return
         if pathname=='/reference-library':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
-            return self.reply(200,{'videos':reference_library.public(),'duplicates':reference_library.duplicates()})
+            if not self.require_pairing():return
+            videos=[]
+            for row in reference_library.public():
+                row=dict(row);row['url']=row['url']+'?media_token='+issue_media_token(row['id']);videos.append(row)
+            return self.reply(200,{'videos':videos,'duplicates':reference_library.duplicates()})
         if pathname=='/reference-jobs':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+            if not self.require_pairing():return
             return self.reply(200,social_jobs.snapshot())
         if pathname.startswith('/reference-library/'):
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
             token=pathname.removeprefix('/reference-library/').removesuffix('.mp4')
+            from urllib.parse import parse_qs
+            media_token=parse_qs(urlparse(self.path).query).get('media_token',[''])[0]
+            if not self.paired() and not media_token_matches(media_token,token):
+                return self.reply(401,{'error':'Pareamento necessário para acessar a biblioteca.','pairing_required':True,'paired':False})
             path=reference_library.find(token)
             if not path:return self.reply(404,{'error':'Referência não encontrada'})
             return stream_video(self,path)
         if self.path=="/edit-capabilities":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
+            if not self.require_pairing():return
             return self.reply(200,edit_capabilities())
         if self.path=="/edit-status":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
+            if not self.require_pairing():return
             with edit_lock: snapshot=copy.deepcopy(edit_state)
             from progresso_n1 import read_progress
             snapshot["progress"]=read_progress(snapshot,EDIT_FOLDER)
             return self.reply(200,{"ok":True,**snapshot})
         if pathname=="/edit-result":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
+            if not self.require_pairing():return
             from urllib.parse import parse_qs
             query=parse_qs(urlparse(self.path).query)
             with edit_lock:
@@ -318,6 +390,8 @@ class EditorHandler(Handler):
     def do_POST(self):
         from vision_api_n1 import handle
         if handle(self,'POST',asset_store,edit_state,edit_lock,EDIT_FOLDER):return
+        if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
+        if not self.require_pairing():return
         pathname=urlparse(self.path).path
         if pathname=='/edit-delete':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
@@ -370,6 +444,7 @@ class EditorHandler(Handler):
                 from modelos_referencia_n1 import describe_plan
                 plan=prepare(payload.get('instructions',''),payload.get('engine','reference'),payload.get('reference_count',0),audio=payload.get('audio'),visual=payload.get('visual'))
                 return self.reply(200,describe_plan(plan,payload.get('reference_sha256')))
+            except ImportError:return self.reply(503,{'error':'Dependências do modo de referência não estão instaladas na ponte.'})
             except (ValueError,TypeError) as error:return self.reply(422,{'error':str(error)})
         if pathname=='/reference-jobs':
             if not self.allowed():return self.reply(403,{'error':'Origem não autorizada'})
@@ -421,36 +496,45 @@ class EditorHandler(Handler):
                 return self.reply(202,{'ok':True,'message':'Lote iniciado','total':len(batch['videos'])})
             except (ValueError,TypeError,OSError) as exc:return self.reply(422,{'error':str(exc)})
         if self.path=="/drive-save":
-            if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
-            from urllib.parse import unquote, parse_qs
+            from urllib.parse import unquote
             try:
                 length=int(self.headers.get("Content-Length","0"))
-                if length<1 or length>1024*1024*1024:return self.reply(413,{"error":"Máximo de 1 GB"})
-                name=unquote(self.headers.get("X-Video-Name",""))
-                if not name or name in (".","..") or any(c in name for c in '/\\:*?"<>|') or any(ord(c)<32 for c in name) or name.endswith((" ",".")):
-                    return self.reply(400,{"error":"Nome inválido"})
+                if length<1 or length>250*1024*1024:return self.reply(413,{"error":"Envie um MP4 de até 250 MB"})
+                if self.headers.get("Content-Type","").split(";")[0] not in ("video/mp4","application/octet-stream"):
+                    return self.reply(415,{"error":"Envie um vídeo MP4"})
+                name=unquote(self.headers.get("X-Video-Name","")).strip()
+                if (not name or name in (".","..") or not name.lower().endswith(".mp4") or len(name)>180
+                    or any(c in name for c in '/\\:*?"<>|') or any(ord(c)<32 for c in name) or name.endswith((" ","."))):
+                    return self.reply(400,{"error":"Nome de MP4 inválido"})
                 folder=FOLDER/"Google Drive"
                 folder.mkdir(exist_ok=True)
                 target=folder/name
                 import tempfile
-                with tempfile.NamedTemporaryFile(dir=folder,delete=False) as out:
-                    temp=Path(out.name)
-                    try:
-                        remaining=length
+                temp=None
+                try:
+                    with tempfile.NamedTemporaryFile(dir=folder,delete=False,suffix=".mp4") as out:
+                        temp=Path(out.name);remaining=length
                         while remaining:
                             chunk=self.rfile.read(min(1024*1024,remaining))
                             if not chunk:raise ValueError("Upload incompleto")
                             out.write(chunk);remaining-=len(chunk)
-                    except Exception:
-                        out.close();temp.unlink(missing_ok=True);raise
-                try:
+                    with temp.open("rb") as source:
+                        header=source.read(12)
+                    if len(header)<12 or header[4:8]!=b"ftyp":
+                        raise ValueError("O arquivo não é um MP4 válido.")
+                    from midia_n1 import probe
+                    probe(temp)
                     with lock:
                         if target.exists():
-                            return self.reply(200,{"ok":True,"skipped":True,"file":str(target)})
-                        temp.replace(target)
-                    return self.reply(200,{"ok":True,"file":str(target)})
-                finally:temp.unlink(missing_ok=True)
-            except Exception as exc:return self.reply(400,{"error":str(exc)})
+                            return self.reply(200,{"ok":True,"skipped":True,"name":target.name})
+                        # link+unlink evita sobrescrever se outro processo criar o destino.
+                        try:os.link(temp,target)
+                        except FileExistsError:
+                            return self.reply(200,{"ok":True,"skipped":True,"name":target.name})
+                    return self.reply(200,{"ok":True,"skipped":False,"name":target.name})
+                finally:
+                    if temp is not None:temp.unlink(missing_ok=True)
+            except (ValueError,TypeError,OSError) as exc:return self.reply(400,{"error":str(exc)})
         instructions=""
         if self.path=="/edit?engine=custom":
             if not self.allowed():return self.reply(403,{"error":"Origem não autorizada"})
@@ -505,5 +589,7 @@ if __name__=="__main__":
     print("Pasta:",FOLDER)
     print('Interface local: http://'+HOST+':'+str(PORT)+'/',flush=True)
     print("Site publicado: https://fabiosousan1.github.io/remake-vision/")
-    print("Mantenha esta janela aberta durante os downloads.")
+    print("Código de pareamento:",PAIRING_CODE)
+    print("Informe esse código em Conexões no site. Não compartilhe o código.")
+    print("Mantenha esta janela aberta durante o uso.")
     server.serve_forever()

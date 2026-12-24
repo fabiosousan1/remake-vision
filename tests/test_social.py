@@ -70,7 +70,14 @@ class SocialTests(unittest.TestCase):
             digest=hashlib.sha256(path.read_bytes()).hexdigest()
             report={'reference':{'format':'Stories','goal':'Vendas','url':'https://www.instagram.com/stories/teste/123/'},'observations':[{'sha256':digest}],'metadata':{'title':'Story de teste'}}
             (folder.parent/'analysis.json').write_text(json.dumps(report),encoding='utf-8')
-            row=ReferenceLibrary([temporary]).public()[0]
+            import biblioteca_reels_n1
+            with patch.object(biblioteca_reels_n1,'probe',return_value={}):
+                # O fixture isola metadados; a validação MP4 real é coberta em test_ponte.
+                path.write_bytes(b'\x00\x00\x00\x18ftypmp42'+path.read_bytes())
+                digest=hashlib.sha256(path.read_bytes()).hexdigest()
+                report['observations']=[{'sha256':digest}]
+                (folder.parent/'analysis.json').write_text(json.dumps(report),encoding='utf-8')
+                row=ReferenceLibrary([temporary]).public()[0]
             self.assertEqual((row['format'],row['goal'],row['title']),('Stories','Vendas','Story de teste'))
 
     def test_common_router_passes_social_urls_and_goals_to_the_integrated_engine(self):

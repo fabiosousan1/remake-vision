@@ -1,4 +1,4 @@
-"""Endpoints do editor profissional, restritos à origem já autorizada."""
+"""Endpoints do editor profissional, restritos à origem autorizada e ao pareamento local."""
 import copy,json,threading
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
@@ -16,6 +16,7 @@ def handle(handler,method,store,state,state_lock,folder):
     parsed=urlparse(handler.path);query=parse_qs(parsed.query);route=parsed.path
     if route not in ('/edit-transcript','/edit-artifact'):return False
     if not handler.allowed():handler.reply(403,{'error':'Origem não autorizada'});return True
+    if not handler.require_pairing():return True
     try:
         if route=='/edit-transcript':
             if method=='POST':

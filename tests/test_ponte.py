@@ -69,7 +69,7 @@ class BridgeTests(unittest.TestCase):
 
     def request(self, method, route, body=None, headers=None):
         conn = http.client.HTTPConnection(*self.server.server_address, timeout=5)
-        conn.request(method, route, body, {'Origin': self.bridge.ORIGIN, **(headers or {})})
+        conn.request(method, route, body, {'Origin': self.bridge.ORIGIN, 'Referer': self.bridge.ORIGIN+'/remake-vision/', 'X-Vision-Pairing': self.bridge.PAIRING_CODE, **(headers or {})})
         response = conn.getresponse()
         status, content_type, data = response.status, response.getheader('Content-Type', ''), response.read()
         conn.close()
@@ -79,12 +79,38 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.request('GET', '/edit-status', headers={'Origin': 'https://example.com'})[0], 403)
         self.assertEqual(self.request('OPTIONS', '/edit')[0], 204)
 
+    def test_status_minimal_and_sensitive_routes_require_pairing(self):
+        unpaired={'X-Vision-Pairing':''}
+        code,data=self.request('GET','/status',headers=unpaired)
+        self.assertEqual(code,200);self.assertTrue(data['pairing_required']);self.assertFalse(data['paired'])
+        for key in ('folder','running','done','total','errors','current','finished'):
+            self.assertNotIn(key,data)
+        for method,route,body,headers in [
+            ('GET','/edit-status',None,{}),('GET','/edit-capabilities',None,{}),
+            ('GET','/reference-library',None,{}),('GET','/reference-jobs',None,{}),
+            ('GET','/edit-result',None,{}),('GET','/edit-artifact?kind=srt',None,{}),
+            ('POST','/download',b'{}',{'Content-Type':'application/json'}),
+            ('POST','/edit-plan',b'{}',{'Content-Type':'application/json'}),
+            ('POST','/drive-save',b'x',{'X-Video-Name':'x.mp4','Content-Type':'video/mp4'}),
+        ]:
+            with self.subTest(route=route):
+                code,data=self.request(method,route,body,{**unpaired,**headers})
+                self.assertEqual(code,401);self.assertTrue(data['pairing_required'])
+        code,data=self.request('GET','/status')
+        self.assertEqual(code,200);self.assertTrue(data['paired']);self.assertFalse(data['pairing_required'])
+
+    def test_github_origin_restricted_to_official_path_when_referer_present(self):
+        self.assertEqual(self.request('GET','/edit-status',headers={'Referer':self.bridge.ORIGIN+'/outro-projeto/'})[0],403)
+        self.assertEqual(self.request('GET','/edit-status',headers={'Referer':self.bridge.ORIGIN+'/remake-vision/'})[0],200)
+        # Sem Referer, o pareamento continua sendo a barreira das rotas sensíveis.
+        self.assertEqual(self.request('GET','/edit-status',headers={'Referer':'','X-Vision-Pairing':''})[0],401)
+
     def test_local_origin_and_static_interface(self):
         local = 'http://127.0.0.1:' + str(self.server.server_address[1])
         self.assertEqual(self.request('GET', '/edit-status', headers={'Origin': local})[0], 200)
         self.assertEqual(self.request('GET', '/edit-status', headers={'Origin': '', 'Sec-Fetch-Site': 'same-origin'})[0], 200)
         self.assertEqual(self.request('GET', '/edit-status', headers={'Origin': '', 'Sec-Fetch-Site': 'cross-site'})[0], 403)
-        for route in ['/', '/editor-n1.js', '/referencias-n1.js', '/studio.html']:
+        for route in ['/', '/editor-n1.js', '/referencias-n1.js', '/studio.html', '/privacy.html', '/terms.html']:
             self.assertEqual(self.request('GET', route)[0], 200)
         self.assertEqual(self.request('GET', '/../README.md')[0], 404)
 
@@ -102,14 +128,18 @@ class BridgeTests(unittest.TestCase):
         self.assertFalse(self.bridge.edit_state['running'])
         self.assertIn('encerrada', self.bridge.edit_state['error'])
 
-    def test_drive_save_validates_names_and_preserves_existing_file(self):
-        self.assertEqual(self.request('POST', '/drive-save', b'video', {'X-Video-Name': quote('../original.mp4')})[0], 400)
-        headers={'X-Video-Name': 'teste.mp4'}
-        self.assertEqual(self.request('POST', '/drive-save', b'original', headers)[0], 200)
-        status, result = self.request('POST', '/drive-save', b'different', headers)
+    def test_drive_save_validates_mp4_names_and_preserves_existing_file(self):
+        content=self.fixture.read_bytes()
+        self.assertEqual(self.request('POST', '/drive-save', content, {'X-Video-Name': quote('../original.mp4'),'Content-Type':'video/mp4'})[0], 400)
+        self.assertEqual(self.request('POST', '/drive-save', b'not a video', {'X-Video-Name':'invalido.mp4','Content-Type':'video/mp4'})[0], 400)
+        self.assertEqual(self.request('POST', '/drive-save', content, {'X-Video-Name':'video.txt','Content-Type':'video/mp4'})[0], 400)
+        headers={'X-Video-Name': 'teste.mp4','Content-Type':'video/mp4'}
+        code,result=self.request('POST', '/drive-save', content, headers)
+        self.assertEqual(code, 200);self.assertFalse(result['skipped']);self.assertNotIn('file',result)
+        status, result = self.request('POST', '/drive-save', content+b'extra', headers)
         self.assertEqual(status, 200)
         self.assertTrue(result['skipped'])
-        self.assertEqual((self.bridge.FOLDER/'Google Drive/teste.mp4').read_bytes(), b'original')
+        self.assertEqual((self.bridge.FOLDER/'Google Drive/teste.mp4').read_bytes(), content)
 
     def test_capabilities_report_missing_dependencies(self):
         with patch.object(self.bridge.shutil, 'which', return_value=None):
@@ -124,6 +154,8 @@ class BridgeTests(unittest.TestCase):
         folder.mkdir(parents=True,exist_ok=True)
         content=self.fixture.read_bytes()
         (folder/'exemplo.mp4').write_bytes(content)
+        (folder/'pinterest_quebrado.mp4').write_bytes(b'not a video')
+        (folder/'vazio.mp4').write_bytes(b'')
         duplicate=self.bridge.DATA_DIR/'videos de referencias'
         duplicate.mkdir(parents=True,exist_ok=True)
         (duplicate/'copia.mp4').write_bytes(content)
@@ -135,6 +167,10 @@ class BridgeTests(unittest.TestCase):
         row=data['videos'][0]
         self.assertEqual(row['goal'],'Autoridade')
         self.assertNotIn('path',row)
+        self.assertEqual(row['title'],'Referência de Reel 1')
+        self.assertIn('media_token=',row['url'])
+        self.assertEqual(self.request('GET',row['url'].split('?')[0],headers={'X-Vision-Pairing':''})[0],401)
+        self.assertEqual(self.request('GET',row['url'],headers={'X-Vision-Pairing':'','Range':'bytes=0-31'})[0],206)
         library=self.bridge.ReferenceLibrary([duplicate])
         library.labels[row['id']]={'goal':'Vendas','title':'Demonstração com CTA'}
         classified=library.public()[0]

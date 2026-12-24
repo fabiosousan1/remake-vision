@@ -21,7 +21,7 @@ function render(){
   const card=document.createElement('article');card.className='card';card.dataset.linkCode=row.code||'';
   const top=document.createElement('div');top.className='card-top';const tag=document.createElement('span');tag.className='category';tag.textContent=row.platform||row.category;
   const remove=document.createElement('button');remove.type='button';remove.className='delete';remove.textContent='Excluir';remove.onclick=()=>{if(confirm('Excluir esta referência?')){items=items.filter(value=>value!==row);save();}};top.append(tag,remove);
-  const title=document.createElement('strong');title.className='domain';title.textContent=row.title||row.code||new URL(row.url).hostname;
+  const title=document.createElement('strong');title.className='domain';title.textContent=(row.title&&!/^(?:ig|yt|tt)-[a-z0-9_-]{6,}$/i.test(row.title)?row.title:(row.platform||'Referência')+' · '+(row.format||'Link'));
   const link=document.createElement('div');link.className='link';link.textContent=row.url;
   const controls=document.createElement('div');controls.className='reference-options';
   for(const [field,label,values] of [['format','Formato',N1Platforms.formats],['goal','Objetivo',N1Platforms.goals]]){
@@ -40,7 +40,7 @@ $('form').onsubmit=event=>{
  event.preventDefault();let row;try{row=N1Platforms.identify($('url').value.trim(),$('link-format').value,$('link-goal').value);}catch(error){return message(error.message);}
  if(row.platform!==selectedPlatform)return message('Cole um link válido de '+selectedPlatform+'.');
  if(!addReference({...row,category:row.platform}))return message('Este conteúdo já está na biblioteca, mesmo que o link tenha parâmetros diferentes.');
- $('url').value='';message('Referência de '+row.platform+' salva. Código: '+row.code+'.');
+ $('url').value='';message('Referência de '+row.platform+' salva.');
 };
 $('links-batch-add').onclick=()=>{
  const urls=($('links-batch').value.match(/https?:\/\/[^\s<>"']+/g)||[]).map(value=>value.replace(/[),.;]+$/,''));

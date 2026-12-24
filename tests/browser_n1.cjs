@@ -53,7 +53,7 @@ async function main() {
         if (route === '/edit-batch') {window.__n1State={running:true,finished:false,job_id:'reference-batch',stage:'analisando_referencias',items:[],total:2,completed:0};return json({ok:true},202);}
         if (route === '/drive-save') return json({ok: true});
         if (route === '/download') return json({accepted: 1}, 202);
-        if (route === '/status') return json({folder: 'Pasta sintética', running: false, done: 1, total: 1, errors: []});
+        if (route === '/status') return json({ok:true,paired:true,pairing_required:false,running: false, done: 1, total: 1, errors: []});
       }
       return originalFetch(input, options);
     };
@@ -116,7 +116,7 @@ async function main() {
     await click('tab-editor');
     await evaluate(() => document.querySelector('#example-gallery button[data-reference]').click());
     assert.equal(await evaluate(() => document.getElementById('reference-preview').hidden), false);
-    assert.equal(await evaluate(() => document.getElementById('edit-engine').value), 'reference');
+    assert.equal(await evaluate(() => document.getElementById('edit-engine').value), 'vision');
     await evaluate(() => {document.getElementById('example-filter').value='Stories';document.getElementById('example-filter').dispatchEvent(new Event('change'));});
     await waitFor(() => document.getElementById('example-gallery').textContent.includes('Stories'), 'filtro Stories');
     await evaluate(() => {document.getElementById('example-filter').value='Reels';document.getElementById('example-filter').dispatchEvent(new Event('change'));});
@@ -124,12 +124,12 @@ async function main() {
     await evaluate(() => {for(const button of document.querySelectorAll('#example-gallery button:not([data-reference])'))button.click();});
   });
   await check('conectar, importar e desconectar Google Docs (respostas simuladas)', async () => {
-    await click('tab-connections'); await click('google-connect'); await click('google-import');
+    await click('tab-connections'); await evaluate(()=>{const input=document.getElementById('google-doc-url');input.value='https://docs.google.com/document/d/synthetic-doc-id/edit';input.dispatchEvent(new Event('input'));}); await click('google-connect'); await click('google-import');
     await waitFor(() => document.getElementById('google-status').textContent.includes('Documento lido'), 'Google Docs');
     await click('google-disconnect'); assert.match(await evaluate(() => document.getElementById('google-status').textContent), /desconectada/);
   });
   await check('Google Drive, atualizar e baixar vídeo (respostas simuladas)', async () => {
-    await click('drive-connect'); await waitFor(() => document.querySelectorAll('#drive-list button').length === 1, 'Drive');
+    await evaluate(()=>{const input=document.getElementById('drive-folder-url');input.value='https://drive.google.com/drive/folders/synthetic-folder-id';input.dispatchEvent(new Event('input'));}); await click('drive-connect'); await waitFor(() => document.querySelectorAll('#drive-list button').length === 1, 'Drive');
     await click('drive-sync'); await waitFor(() => document.querySelectorAll('#drive-list button').length === 1, 'atualizar Drive');
     await evaluate(() => document.querySelector('#drive-list button').click());
     await waitFor(() => document.getElementById('drive-status').textContent.startsWith('Salvo'), 'download Drive');
@@ -182,11 +182,11 @@ async function main() {
       document.getElementById('edit-video').files=videos.files;document.getElementById('edit-video').dispatchEvent(new Event('change'));
       document.getElementById('edit-instructions').value='';
     });
-    assert.equal(await evaluate(()=>document.getElementById('edit-engine').value),'reference');
+    assert.equal(await evaluate(()=>document.getElementById('edit-engine').value),'vision');
     await click('edit-start');
     await waitFor(()=>window.__n1Calls.some(call=>call.url?.endsWith('/edit-batch')),'lote com referência');
     const payload=await evaluate(()=>JSON.parse(window.__n1Calls.find(call=>call.url?.endsWith('/edit-batch')).body));
-    assert.equal(payload.references.length,2);assert.equal(payload.videos.length,2);assert.equal(payload.engine,'reference');
+    assert.equal(payload.references.length,2);assert.equal(payload.videos.length,2);assert.equal(payload.engine,'vision');
     await evaluate(()=>{
       window.__n1State={running:false,finished:true,job_id:'reference-batch',reference_count:2,completed:1,total:2,
         reference_profile:{destaque:'F28C28',ritmo:3.2,layout:'inteiro'},
@@ -204,7 +204,7 @@ async function main() {
   await check('modelo profissional selecionado envia referências pela fila',async()=>{
     await evaluate(()=>{
       window.__n1Calls=[];
-      const select=document.getElementById('edit-engine');select.value='professional';select.dispatchEvent(new Event('change'));
+      document.getElementById('vision-preset').value='legacy';document.getElementById('vision-preset').dispatchEvent(new Event('change'));const select=document.getElementById('edit-engine');select.value='professional';select.dispatchEvent(new Event('change'));
       document.getElementById('edit-reference').dispatchEvent(new Event('change'));
     });
     assert.equal(await evaluate(()=>document.getElementById('edit-engine').value),'professional');

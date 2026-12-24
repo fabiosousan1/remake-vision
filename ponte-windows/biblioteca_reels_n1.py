@@ -6,12 +6,14 @@ import os
 import re
 import threading
 import unicodedata
+from midia_n1 import probe
 
 
 class ReferenceLibrary:
     def __init__(self,roots):
         self.roots=[Path(root).resolve() for root in roots]
         self.cache={}
+        self.valid_cache={}
         self.lock=threading.Lock()
         try:self.labels=json.loads(Path(__file__).with_name('catalogo_reels_n1.json').read_text(encoding='utf-8')).get('videos',{})
         except (OSError,ValueError):self.labels={}
@@ -47,6 +49,14 @@ class ReferenceLibrary:
                     stat=path.stat()
                     if not stat.st_size:continue
                     key=(str(path),stat.st_size,stat.st_mtime_ns)
+                    if key not in self.valid_cache:
+                        try:
+                            with path.open('rb') as source:header=source.read(12)
+                            if len(header)<12 or header[4:8]!=b'ftyp':raise ValueError('MP4 inválido')
+                            probe(path);self.valid_cache[key]=True
+                        except Exception:
+                            self.valid_cache[key]=False
+                    if not self.valid_cache[key]:continue
                     digest=self.cache.get(key)
                     if digest is None:
                         hasher=hashlib.sha256()
@@ -75,12 +85,15 @@ class ReferenceLibrary:
                         videos[key]=candidate
                 except OSError:continue
             self.cache=cache
+            self.valid_cache={key:value for key,value in self.valid_cache.items() if key in cache or not value}
             return list(videos.values())
 
     def public(self):
         rows=self.scan()
+        internal=re.compile(r'(?i)(pinterest_|snapinsta|\.mp4$|^[0-9a-f]{32,}$|^(?:ig|yt|tt)-[a-z0-9_-]{6,}$)')
         for index,row in enumerate(rows,1):
-            row['title']=row['title'] or (f'Reel {index:02d} · Instagram' if row['name'].lower().startswith('snapinsta') else row['name'].removesuffix('.mp4'))
+            title=str(row.get('title') or '').strip()
+            row['title']=title if title and not internal.search(title) else f'Referência de Reel {index}'
             row['url']='/reference-library/'+row['id']+'.mp4'
         return [{key:value for key,value in row.items() if key!='path'} for row in rows]
 
