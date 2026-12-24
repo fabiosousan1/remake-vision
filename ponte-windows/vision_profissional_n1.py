@@ -6,7 +6,7 @@ from midia_n1 import probe,validate_output
 ROOT=Path(__file__).resolve().parent
 PRESETS={
  'autoridade':{'label':'Autoridade','zoom':1.065,'every':4,'grade':'contrast(1.04) saturate(.96)','music':'suave'},
- 'impacto':{'label':'Impacto','zoom':1.12,'every':2,'grade':'contrast(1.08) saturate(1.05)','music':'energetica'},
+ 'impacto':{'label':'Impacto Pro','zoom':1.16,'every':2,'grade':'contrast(1.09) saturate(1.07) brightness(1.03)','music':'energetica'},
  'tutorial':{'label':'Tutorial','zoom':1.045,'every':3,'grade':'contrast(1.02) saturate(1.0)','music':'suave'}}
 COLORS={'lima':'#D7FF62','laranja':'#FF962E'}
 STOP=set('a o as os de do da dos das e é em no na nos nas um uma para por que se eu você ele ela isso com não muito tem ter mais ao me meu sua seu'.split())
@@ -75,32 +75,51 @@ def pages(captions):
 def build_plan(duration,captions,config,reference_profile=None):
     cfg=settings(config);preset=PRESETS[cfg['preset']];captions=validate_captions(captions,duration)
     groups=pages(captions);events=[];cues=[];last_end=-1;last_start=-10
+    pro=cfg['preset']=='impacto'
     # O ritmo medido apenas regula a frequência; não importa palavras, imagens ou marcas da referência.
     rhythm=max(2.8,min(6.5,float((reference_profile or {}).get('ritmo',4))))
+    hook=' '.join(w['text'] for w in (groups[0] if groups else []))
+    hook_scene=None
+    if pro and hook and duration>=1:
+        hook_end=min(duration,2.1)
+        hook_scene={'id':'hook','kind':'hook','effect':'hook-slam','start':0,'end':hook_end,'title':hook,
+                    'zoom':1.14,'entryFrames':6,'exitFrames':7,'flashFrames':5,
+                    'layers':['original-video','hook-title','flash','karaoke','original-voice']}
+        cues.append({'time':1/30,'kind':'impact','pan':0})
+        last_end=hook_end;last_start=0
     for i,g in enumerate(groups):
         if i%preset['every'] and i!=0:continue
         numeric=next((w for w in g if re.fullmatch(r'\d{1,5}[%.,]?\d*',w['text'].strip('!?:;'))),None)
         word=numeric or max((w for w in g if w['text'].lower().strip('.,!?') not in STOP),key=lambda w:len(w['text']),default=g[0])
         start=round(word['startMs']/1000*30)/30
         if start<last_end+.25 or start-last_start<rhythm*.6:continue
-        end=min(duration,start+(1.35 if cfg['preset']=='impacto' else 1.7))
+        end=min(duration,start+(1.35 if pro else 1.7))
         if end-start<.2:continue
         number=re.fullmatch(r'(\d{1,5})([%.,]?\d*)',word['text'].strip('!?:;'))
         kind='number' if number else 'word' if not events or len(events)%2==0 else 'card'
         title=word['text'].strip('.,!?') if kind!='card' else ' '.join(w['text'] for w in g)
-        event={'id':'event-'+str(i),'kind':kind,'start':start,'end':end,'title':title,'value':int(number[1]) if number else None,'suffix':number[2] if number else '',
-               'zoom':preset['zoom'],'entryFrames':8,'exitFrames':8,'layers':['original-video','motion-graphic','karaoke','original-voice']}
-        events.append(event);cues.append({'time':start,'kind':'whoosh' if kind=='card' else 'pop','pan':0})
+        # Impacto Pro alterna plano fechado e médio. Os outros presets mantêm o zoom contido original.
+        zoom=(1.18 if len(events)%2==0 else 1.10) if pro else preset['zoom']
+        effect={'word':'word-slam','card':'card-check','number':'number-count'}[kind] if pro else 'standard'
+        event={'id':'event-'+str(i),'kind':kind,'effect':effect,'start':start,'end':end,'title':title,'value':int(number[1]) if number else None,'suffix':number[2] if number else '',
+               'zoom':zoom,'punchIn':pro,'entryFrames':6 if pro else 8,'exitFrames':6 if pro else 8,
+               'layers':['original-video','motion-graphic','karaoke','original-voice']}
+        events.append(event)
+        cue_kind='whoosh' if kind=='card' else 'impact' if pro and kind=='word' else 'pop'
+        cues.append({'time':start,'kind':cue_kind,'pan':0})
         if kind=='card':cues.append({'time':round((start+8/30)*30)/30,'kind':'pop','pan':0})
         if kind=='number':
             for n in range(1,5):
                 when=round((start+n*.11)*30)/30
                 if when<end:cues.append({'time':when,'kind':'tick','pan':0})
         last_end=end;last_start=start
-    hook=' '.join(w['text'] for w in (groups[0] if groups else []))
-    plan={**cfg,'compositionId':'VISIONPro','templateId':'vision-pro-v1','duration':duration,'fps':30,'width':1080,'height':1920,
+    cues=sorted(cues,key=lambda cue:cue['time'])
+    plan={**cfg,'compositionId':'VISIONPro','templateId':'vision-impacto-pro-v2' if pro else 'vision-pro-v1','duration':duration,'fps':30,'width':1080,'height':1920,
           'words':[{'start':w['startMs']/1000,'end':w['endMs']/1000,'text':w['text']} for w in captions],
-          'captions':captions,'pages':groups,'scenes':events,'audioCues':cues,'hook':hook,'grade':preset['grade'],
+          'captions':captions,'pages':groups,'scenes':events,'hookScene':hook_scene,
+          'progressBar':bool(pro and duration>30),
+          'brandIntro':bool(pro and (cfg['brand'].get('name') or cfg['brand'].get('signature'))),
+          'audioCues':cues,'hook':hook,'grade':preset['grade'],
           'safeZone':{'left':90,'right':180,'top':220,'bottom':360},'referenceRhythm':rhythm,
           'limitations':['Preset autoral guiado pela fala e pelo ritmo medido da referência. Não reconstrói todos os efeitos de qualquer referência.',
                          'B-roll de terceiros e afirmações não são adicionados automaticamente. A fala e o arquivo original são preservados.']}
